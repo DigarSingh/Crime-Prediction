@@ -69,10 +69,10 @@ const About = () => {
             </h3>
             <ul className="text-xs text-emerald-950 space-y-1.5 list-disc list-inside">
               <li><strong>Spatial Coordinates:</strong> Latitude, Longitude, and City encoding.</li>
-              <li><strong>Cyclical Time Transforms:</strong> Sine and Cosine cyclical harmonic transforms for Hour (0-23), Day of Week (0-6), and Month (1-12).</li>
+              <li><strong>Cyclical Time Transforms:</strong> Sine and cosine harmonic transforms for Hour (0-23), Day of Week (0-6), and Month (1-12).</li>
               <li><strong>Temporal Vulnerability Flags:</strong> Late-night window indicators and weekend markers.</li>
-              <li><strong>Hotspot Proximity:</strong> Distance in km to the nearest high-intensity historical hotspot.</li>
-              <li><strong>Spatial Crime Density:</strong> Historical incidents per km² in a 5km radius.</li>
+              <li><strong>Hotspot Proximity:</strong> Geodesic distance (Haversine) to nearest high-intensity historical crime clusters.</li>
+              <li><strong>Multi-Scale Spatial Density:</strong> Local historical incidents across 500m, 1km, 3km, and 5km radii.</li>
             </ul>
           </div>
 

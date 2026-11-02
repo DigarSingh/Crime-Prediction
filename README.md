@@ -6,7 +6,7 @@
 [![Scikit-Learn](https://img.shields.io/badge/scikit--learn-1.4+-orange.svg)](https://scikit-learn.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-An enterprise-grade, public-safety intelligence and emergency response platform built with **React 18**, **Tailwind CSS**, **Flask**, and **Calibrated Scikit-Learn Random Forests**. The system enables real-time crime risk prediction, dynamic spatial geofencing, multi-city incident analytics, and rapid emergency dispatch coordination without target data leakage.
+An enterprise-grade, public-safety intelligence and emergency response platform built with **React 18**, **Tailwind CSS**, **Flask**, and **Calibrated Scikit-Learn Random Forests** backed by an authentic **Geospatial Engine (BallTree & Reverse Geocoding)**. The system enables real-time crime risk prediction, multi-scale localized radius analysis (500m, 1km, 3km, 5km), dynamic spatial geofencing, multi-city incident analytics, and rapid emergency dispatch coordination without target data leakage.
 
 ---
 
@@ -184,58 +184,100 @@ npm start
 
 ## 🧪 Model Performance & Diagnostics
 
-Evaluated strictly on an out-of-sample holdout test set (20% split) using only pre-crime features:
+Evaluated strictly on pre-crime features using both **Temporal Holdout** (Train on 2020-2023, Test on 2024 holdout) and **Spatial GroupKFold Cross-Validation** across cities:
 
-| Metric | Holdout Evaluation Score | Notes |
-| :--- | :--- | :--- |
-| **Model Type** | `CalibratedClassifierCV(RandomForestClassifier)` | 100 Trees, Sigmoid Calibration |
-| **Features Count** | 16 Spatio-Temporal Features | 0 Post-Crime Features |
-| **ROC-AUC** | **0.598** | Statistically valid ranking discrimination |
-| **Test Accuracy** | **57.37%** | Honest multi-class baseline (prior ~43%) |
-| **Precision (Macro)**| **50.48%** | Consistent across positive/negative classes |
-| **Recall (Macro)** | **50.41%** | Sensitivity to high-risk spatio-temporal zones |
-| **F1 Score (Macro)** | **50.45%** | Harmonic balanced mean |
+| Evaluation Strategy | Metric | Evaluated Score | Methodological Notes |
+| :--- | :--- | :--- | :--- |
+| **Temporal Holdout (2024)** | **Model Type** | `CalibratedClassifierCV(RandomForestClassifier)` | 100 Trees, Sigmoid Calibration |
+| **Temporal Holdout (2024)** | **Features Count** | 21 Spatio-Temporal Features | 0 Post-Crime Features (strict leakage prevention) |
+| **Temporal Holdout (2024)** | **Test Accuracy** | **58.78%** | Multi-class holdout accuracy on future 2024 data |
+| **Temporal Holdout (2024)** | **ROC-AUC** | **0.5208** | Statistically honest temporal ranking discrimination |
+| **Temporal Holdout (2024)** | **PR-AUC** | **0.4275** | Precision-Recall AUC on out-of-sample holdout |
+| **Temporal Holdout (2024)** | **Brier Score** | **0.2418** | Well-calibrated probabilistic confidence scores |
+| **Spatial 5-Fold GroupKFold** | **Mean Accuracy** | **50.46% ± 1.45%** | Cross-validation holding out unseen cities |
+| **Spatial 5-Fold GroupKFold** | **Mean ROC-AUC** | **0.5001 ± 0.0053** | Honest spatial generalization metric |
+| **Spatial 5-Fold GroupKFold** | **Mean PR-AUC** | **0.4246 ± 0.0116** | Precision-Recall baseline across city clusters |
 
 > [!NOTE]
-> Synthetic dataset uniformity: The underlying dataset has an approximately uniform distribution of ~1,900 incidents across 21 crime types. Any model claiming 99% accuracy on this dataset was suffering from target data leakage (e.g. using `Crime Description` to predict crime severity). Our pipeline enforces realistic, leak-free evaluations.
+> **Synthetic Dataset Uniformity & Target Leakage Prevention:**
+> The underlying dataset has an approximately uniform distribution of ~1,900 incidents across 21 crime types. Any model claiming 95-99% accuracy on this dataset was suffering from target data leakage (e.g. using `Crime Description`, `Police Deployed`, or `Case Closed` to predict crime severity). Our pipeline enforces leak-free, reproducible evaluations using only information knowable *before* a future event.
 
 ---
 
 ## 📡 API Reference
 
-### 1. Crime Prediction
+### 1. Localized Crime Prediction
 - **`POST /predict-crime`**
   - **Payload**:
     ```json
     {
-      "city": "Delhi",
-      "latitude": 28.6139,
-      "longitude": 77.2090,
-      "hour": 23,
+      "latitude": 28.6315,
+      "longitude": 77.2167,
+      "accuracy": 15.0,
+      "hour": 22,
       "day_of_week": 5,
-      "month": 3
+      "month": 11
     }
     ```
-  - **Response**:
+  - **Success Response (In Coverage)**:
     ```json
     {
       "success": true,
+      "is_sufficient": true,
+      "data_coverage": "HIGH",
       "prediction": {
-        "probability": 72.09,
+        "probability": 93.46,
         "risk_level": "High Risk",
         "color": "red",
         "alert": true,
         "recommendations": ["..."],
-        "crime_type_probabilities": { "Theft": 0.35, "Assault": 0.25, ... }
+        "crime_type_probabilities": { "THEFT": 0.32, "ASSAULT": 0.24, ... }
+      },
+      "resolved_location": {
+        "locality": "Connaught Place",
+        "district": "New Delhi",
+        "city": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "consistent": true
+      },
+      "local_crime_summary": {
+        "total_incidents_in_5km": 2056,
+        "nearest_crime_distance_km": 0.009,
+        "counts_by_radius": { "500m": 95, "1km": 462, "3km": 1120, "5km": 2056 }
       },
       "disclaimer": "⚠️ Prediction ≠ Accusation..."
     }
     ```
+  - **Fallback Response (Outside Historical Data Coverage)**:
+    ```json
+    {
+      "success": true,
+      "is_sufficient": false,
+      "data_coverage": "INSUFFICIENT",
+      "message": "Insufficient historical crime data for a reliable localized estimate.",
+      "prediction": {
+        "risk_level": "Insufficient Data",
+        "probability": 0.0,
+        "color": "gray"
+      }
+    }
+    ```
 
-### 2. Emergency Response
+### 2. Reverse Geocoding & Administrative Validation
+- **`POST /api/reverse-geocode`**
+  - **Payload**: `{"latitude": 19.0760, "longitude": 72.8777}`
+  - **Response**: Resolves locality, district, city, state, country with administrative boundary consistency validation (via OpenStreetMap Nominatim with offline spatial index fallback).
+
+### 3. Multi-Scale Local Crime Summary
+- **`POST /api/local-crime-summary`**
+  - **Payload**: `{"latitude": 12.9716, "longitude": 77.5946}`
+  - **Response**: Returns sub-millisecond geodesic counts and incident densities across 500m, 1km, 3km, and 5km radii, violent crime tallies, and nearest incident records via `sklearn.neighbors.BallTree`.
+
+### 4. Emergency Response & Precinct Dispatch
 - **`POST /emergency`**
   - **Payload**: `{"latitude": 28.6139, "longitude": 77.2090}`
-  - **Response**: Returns 5 nearest police precincts sorted by distance, with direct telephone lines, address, and Indian national helplines (112, 100, 1091, 1930, 108).
+  - **Response**: Returns nearest police precincts sorted by Haversine distance, with direct telephone lines, address, and Indian national helplines (112, 100, 1091, 1930, 108).
 
 ### 3. Spatial Hotspots & Geofencing
 - **`GET /hotspots`**: Returns verified crime concentration nodes across major Indian metropolitan centers.

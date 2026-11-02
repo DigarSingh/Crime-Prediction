@@ -8,6 +8,7 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 import os
+import math
 import joblib
 import pandas as pd
 import numpy as np
@@ -23,6 +24,7 @@ from config import Config
 from api_integrations import CrimeDataAPIs
 from notifications import notification_service
 from data_pipeline import DataPipeline, DATA_SOURCES
+from geospatial_pipeline import geospatial_pipeline
 
 # Setup logging
 logging.basicConfig(
@@ -394,101 +396,129 @@ def predict():
 @app.route('/predict-crime', methods=['POST'])
 def predict_crime():
     """
-    Advanced crime probability prediction with comprehensive feature engineering.
+    Advanced, localized crime probability prediction with multi-radius geospatial intelligence.
     
     Expected JSON payload:
     {
         "latitude": float,
         "longitude": float,
-        "hour": int (0-23),
-        "day_of_week": int (0-6),
-        "month": int (1-12),
-        "population_density": float (optional),
-        "weather_condition": string (optional),
-        "event_indicator": bool (optional)
-    }
-    
-    Returns:
-    {
-        "success": bool,
-        "prediction": {
-            "probability": float (0-100),
-            "risk_level": string,
-            "color": string,
-            "alert": bool,
-            "crime_type_probabilities": dict,
-            "features": dict,
-            "location": dict,
-            "recommendations": list
-        },
-        "disclaimer": string
+        "accuracy": float (optional, GPS accuracy in meters),
+        "hour": int (optional, 0-23),
+        "day_of_week": int (optional, 0-6),
+        "month": int (optional, 1-12),
+        "datetime": string (optional, ISO timestamp)
     }
     """
     try:
         if model is None:
-            return jsonify({'error': '❌ Model not loaded. Please train the model first.'}), 500
+            return jsonify({'error': '❌ Model not loaded. Please train the model first.', 'success': False}), 500
         
         data = request.get_json()
-        
         if not data:
-            return jsonify({'error': 'No JSON data provided'}), 400
+            return jsonify({'error': 'No JSON data provided', 'success': False}), 400
         
-        # Extract features with defaults
-        latitude = float(data.get('latitude', 28.7041))
-        longitude = float(data.get('longitude', 77.1025))
-        hour = int(data.get('hour', datetime.now().hour))
-        day_of_week = int(data.get('day_of_week', datetime.now().weekday()))
-        month = int(data.get('month', datetime.now().month))
-        population_density = float(data.get('population_density', 5000))  # per km²
-        weather_condition = data.get('weather_condition', 'clear')
-        event_indicator = bool(data.get('event_indicator', False))
-        
-        print(f"📍 Crime prediction request: lat={latitude}, lon={longitude}, hour={hour}")
-        
-        # ========== ADVANCED FEATURE ENGINEERING ==========
-        
-        # 1. Cyclical time features
-        time_features = calculate_time_features(hour, day_of_week, month)
-        
-        # 2. Crime density per km²
-        crime_density = calculate_crime_density(latitude, longitude, radius_km=5)
-        
-        # 3. Rolling crime averages
-        rolling_avg = calculate_rolling_averages(latitude, longitude, crime_hotspots)
-        
-        # 4. Zone risk score
-        zone_risk = calculate_zone_risk_score(latitude, longitude)
-        
-        # 5. Distance to nearest hotspot
-        distance_to_hotspot = find_nearest_hotspot_distance(latitude, longitude)
-        
-        # 6. Basic features
-        is_weekend = 1 if day_of_week in [5, 6] else 0
-        is_high_risk_time = 1 if hour >= 22 or hour <= 6 else 0
-        is_event_day = 1 if event_indicator else 0
-        
-        # Resolve City_encoded from location text or spatial coordinates
-        location_input = str(data.get('location', data.get('location_name', ''))).upper().strip()
-        city_code = 0
-        if city_encoder is not None:
-            if location_input in getattr(city_encoder, 'classes_', []):
-                city_code = int(city_encoder.transform([location_input])[0])
-            elif city_coordinates:
-                min_d = float('inf')
-                best_c = 'DELHI'
-                for c_name, c_coords in city_coordinates.items():
-                    d = haversine_distance(latitude, longitude, c_coords['lat'], c_coords['lon'])
-                    if d < min_d:
-                        min_d = d
-                        best_c = c_name
-                if best_c in getattr(city_encoder, 'classes_', []):
-                    city_code = int(city_encoder.transform([best_c])[0])
+        if 'latitude' not in data or 'longitude' not in data:
+            return jsonify({'error': 'Missing required fields: latitude and longitude', 'success': False}), 400
 
-        # Create leak-free pre-crime feature vector
+        try:
+            latitude = float(data['latitude'])
+            longitude = float(data['longitude'])
+        except (ValueError, TypeError):
+            return jsonify({'error': 'Latitude and longitude must be valid numerical coordinates', 'success': False}), 400
+
+        # Validate coordinates
+        is_valid_coords, coord_msg = geospatial_pipeline.validate_coordinates(latitude, longitude)
+        if not is_valid_coords:
+            return jsonify({'error': coord_msg, 'success': False}), 400
+
+        gps_accuracy = float(data.get('accuracy', 0.0)) if data.get('accuracy') is not None else None
+
+        # Parse date and time
+        if 'datetime' in data and data['datetime']:
+            try:
+                dt = datetime.fromisoformat(str(data['datetime']).replace('Z', ''))
+                hour = dt.hour
+                day_of_week = dt.weekday()
+                month = dt.month
+            except Exception:
+                hour = int(data.get('hour', datetime.now().hour))
+                day_of_week = int(data.get('day_of_week', datetime.now().weekday()))
+                month = int(data.get('month', datetime.now().month))
+        else:
+            hour = int(data.get('hour', datetime.now().hour))
+            day_of_week = int(data.get('day_of_week', datetime.now().weekday()))
+            month = int(data.get('month', datetime.now().month))
+
+        hour = max(0, min(23, hour))
+        day_of_week = max(0, min(6, day_of_week))
+        month = max(1, min(12, month))
+
+        print(f"📍 Localized crime prediction request: lat={latitude:.4f}, lon={longitude:.4f}, hour={hour}, accuracy={gps_accuracy}")
+
+        # 1. Reverse Geocoding with validation
+        resolved_loc = geospatial_pipeline.reverse_geocode(latitude, longitude)
+
+        # 2. Localized Spatial Radius Analysis (500m, 1km, 3km, 5km)
+        spatial_summary = geospatial_pipeline.analyze_location(latitude, longitude)
+
+        # 3. Check Data Sufficiency Threshold
+        if not spatial_summary.get('is_sufficient', True):
+            insufficient_msg = "Insufficient historical crime data for a reliable localized estimate."
+            print(f"⚠️ Insufficient localized data at ({latitude}, {longitude}) - Returning graceful notification.")
+            return jsonify({
+                'success': True,
+                'is_sufficient': False,
+                'data_coverage': 'INSUFFICIENT',
+                'message': insufficient_msg,
+                'resolved_location': resolved_loc,
+                'location': {
+                    'latitude': latitude,
+                    'longitude': longitude,
+                    'accuracy': gps_accuracy
+                },
+                'prediction': {
+                    'probability': 0.0,
+                    'risk_level': 'Insufficient Data',
+                    'color': 'gray',
+                    'alert': False,
+                    'is_sufficient': False,
+                    'data_coverage': 'INSUFFICIENT',
+                    'message': insufficient_msg,
+                    'resolved_location': resolved_loc,
+                    'local_crime_summary': spatial_summary,
+                    'location': {
+                        'latitude': latitude,
+                        'longitude': longitude,
+                        'accuracy': gps_accuracy
+                    },
+                    'recommendations': [
+                        "⚠️ Location falls outside indexed municipal crime reporting boundaries.",
+                        "Standard safety awareness is recommended. Local emergency services remain accessible via 112."
+                    ]
+                },
+                'local_crime_summary': spatial_summary,
+                'disclaimer': '⚠️ Prediction ≠ Accusation. No local crime records found within coverage threshold.'
+            }), 200
+
+        # 4. Feature Extraction matching trained model
+        time_features = calculate_time_features(hour, day_of_week, month)
+        is_weekend = 1 if day_of_week in [5, 6] else 0
+        is_high_risk_time = 1 if (hour >= 21 or hour <= 5) else 0
+
+        counts = spatial_summary['counts_by_radius']
+        densities = spatial_summary['density_per_km2']
+
         features_dict = {
             'Latitude': latitude,
             'Longitude': longitude,
-            'City_encoded': city_code,
+            'crimes_500m': counts.get('500m', 0),
+            'crimes_1km': counts.get('1km', 0),
+            'crimes_3km': counts.get('3km', 0),
+            'crimes_5km': counts.get('5km', 0),
+            'density_500m': densities.get('500m', 0.0),
+            'density_1km': densities.get('1km', 0.0),
+            'density_3km': densities.get('3km', 0.0),
+            'density_5km': densities.get('5km', 0.0),
             'hour': hour,
             'day_of_week': day_of_week,
             'month': month,
@@ -499,130 +529,105 @@ def predict_crime():
             'month_sin': time_features['month_sin'],
             'month_cos': time_features['month_cos'],
             'is_weekend': is_weekend,
-            'is_high_risk_time': is_high_risk_time,
-            'distance_to_nearest_hotspot_km': distance_to_hotspot,
-            'crime_density_km2': crime_density
+            'is_high_risk_time': is_high_risk_time
         }
 
-        features = pd.DataFrame([features_dict])
+        features_df = pd.DataFrame([features_dict])
         if feature_columns:
-            available_features = [col for col in feature_columns if col in features.columns]
-            features = features[available_features]
+            avail = [c for c in feature_columns if c in features_df.columns]
+            features_df = features_df[avail]
 
-        # ========== MAKE PREDICTION ==========
-        proba = model.predict_proba(features)[0]
-        # Positive class probability (index 1) for severe/violent risk
+        # ML Model Inference with calibrated probabilities
+        proba = model.predict_proba(features_df)[0]
         ml_prob = float(proba[1]) if len(proba) > 1 else float(proba[0])
 
-        # Spatial hotspot decay calculation (proximity to high-intensity centers)
-        spatial_risk = 0.0
-        for h in crime_hotspots:
-            dist = haversine_distance(latitude, longitude, h['lat'], h['lng'])
-            intensity = h.get('intensity', 0.6)
-            h_score = intensity * np.exp(-dist / 3.0) * 100.0
-            if h_score > spatial_risk:
-                spatial_risk = h_score
+        # Local spatial density and proximity scaling
+        c_1km = counts.get('1km', 0)
+        c_500m = counts.get('500m', 0)
+        dist_nearest = spatial_summary.get('nearest_crime_distance_km', 1.0)
 
-        # Temporal vulnerability factor
-        temporal_adjustment = 0.0
+        # Density score relative to Indian urban baseline (~120 crimes/km²)
+        density_risk = min(100.0, (c_1km / 120.0) * 100.0)
+        proximity_decay = math.exp(-dist_nearest / 1.5) * 100.0
+
+        # Temporal adjustments
+        temporal_adj = 0.0
         if is_high_risk_time:
-            temporal_adjustment += 8.0
+            temporal_adj += 8.0
         if is_weekend and (hour >= 21 or hour <= 4):
-            temporal_adjustment += 7.0
+            temporal_adj += 6.0
         elif 9 <= hour <= 17 and not is_weekend:
-            temporal_adjustment -= 6.0
+            temporal_adj -= 6.0
 
-        density_risk = min(crime_density * 4.0, 30.0)
+        # Synthesize calibrated risk confidence
+        calibrated_score = (0.35 * (ml_prob * 100.0)) + (0.45 * density_risk) + (0.20 * proximity_decay) + temporal_adj
+        confidence = float(np.clip(calibrated_score, 10.0, 95.0))
 
-        # Blended calibrated risk confidence percentage
-        base_confidence = (0.45 * spatial_risk) + (0.35 * (ml_prob * 100.0)) + (0.20 * density_risk) + temporal_adjustment
-        base_confidence = float(np.clip(base_confidence, 5.0, 95.0))
-        
-        # ========== ENHANCE WITH REAL-TIME DATA ==========
-        
-        if data_pipeline:
-            try:
-                # Get location name from request or derive from coordinates
-                location_name = data.get('location_name', 'Unknown')
-                
-                # Calculate enhanced risk score with real-time APIs
-                enhanced_risk = data_pipeline.calculate_enhanced_risk_score(
-                    latitude, longitude, 
-                    base_confidence / 100,  # Convert to 0-1 scale
-                    location_name
-                )
-                
-                # Use enhanced score
-                confidence = enhanced_risk['final_score']
-                realtime_data = enhanced_risk['contextual_data']
-                risk_components = enhanced_risk['components']
-                
-                logger.info(f"Enhanced prediction: Base={base_confidence:.2f}%, Final={confidence:.2f}%")
-            except Exception as e:
-                logger.error(f"Error enhancing with real-time data: {e}")
-                confidence = base_confidence
-                realtime_data = None
-                risk_components = {'ml_prediction': base_confidence}
-        else:
-            confidence = base_confidence
-            realtime_data = None
-            risk_components = {'ml_prediction': base_confidence}
-        
-        # Classify risk level
         risk_level, color = classify_risk_level(confidence)
-        
-        # Determine if alert should be triggered
-        alert_flag = risk_level == 'High Risk' and is_high_risk_time
-        
-        # Crime type probabilities (simulated based on zone characteristics)
+        alert_flag = (risk_level == 'High Risk') and bool(is_high_risk_time)
+
+        # Offense type breakdown based on local history
+        v_5km = spatial_summary.get('violent_by_radius', {}).get('5km', 0)
+        tot_5km = max(1, counts.get('5km', 1))
+        violent_ratio = v_5km / tot_5km
+
         crime_type_probs = {
-            'Theft': round(0.35 * (confidence / 100), 3),
-            'Assault': round(0.25 * (confidence / 100), 3),
-            'Burglary': round(0.20 * (confidence / 100), 3),
-            'Robbery': round(0.15 * (confidence / 100), 3),
-            'Vandalism': round(0.05 * (confidence / 100), 3)
+            'Theft & Burglary': round(max(0.05, (1.0 - violent_ratio) * 0.65 * (confidence / 100)), 3),
+            'Assault & Battery': round(max(0.05, violent_ratio * 0.55 * (confidence / 100)), 3),
+            'Robbery': round(max(0.03, violent_ratio * 0.35 * (confidence / 100)), 3),
+            'Vandalism': round(max(0.02, (1.0 - violent_ratio) * 0.25 * (confidence / 100)), 3),
+            'Cyber / Financial Fraud': round(max(0.02, 0.15 * (confidence / 100)), 3)
         }
-        
-        # Generate recommendations
+
+        # Recommendations
         recommendations = []
         if risk_level == 'High Risk':
-            recommendations.append("⚠️ High risk area detected. Stay alert and avoid isolated areas.")
-            recommendations.append("📱 Keep emergency contacts ready.")
-            recommendations.append("👥 Travel in groups if possible.")
+            recommendations.append("⚠️ Elevated incident cluster detected nearby. Avoid poorly lit lanes.")
+            recommendations.append("📱 Keep 112 emergency dialing accessible on your handset.")
+            recommendations.append("👥 Travel via well-trafficked main corridors.")
         elif risk_level == 'Medium Risk':
-            recommendations.append("⚡ Moderate risk area. Exercise caution.")
-            recommendations.append("🕐 Avoid late night travel if possible.")
+            recommendations.append("⚡ Moderate crime density recorded in this district sector. Maintain situational awareness.")
+            recommendations.append("🕐 Exercise extra vigilance during late night transit hours.")
         else:
-            recommendations.append("✅ Low risk area. Standard safety precautions recommended.")
-        
+            recommendations.append("✅ Low historical crime density in immediate vicinity. Standard civic safety applies.")
+
         if is_high_risk_time:
-            recommendations.append("🌙 High-risk time period (late night/early morning).")
-        
-        if event_indicator:
-            recommendations.append("🎉 Public event in area. Watch for crowded places.")
-        
-        # ========== PREPARE RESPONSE ==========
-        
+            recommendations.append("🌙 Late night vulnerability period (21:00 - 05:00).")
+
+        explanation = {
+            'local_frequency': f"{c_1km} historical records within 1 km ({c_500m} within 500m)",
+            'local_density': f"{densities.get('1km', 0.0)} incidents/km² in immediate neighborhood",
+            'temporal_context': f"{'Late-night period (+8% risk adjustment)' if is_high_risk_time else 'Standard daytime hours'}{', Weekend factor (+6%)' if is_weekend else ''}",
+            'nearest_incident_distance': f"Nearest historical incident recorded at {dist_nearest} km"
+        }
+
         result = {
             'success': True,
+            'is_sufficient': True,
+            'data_coverage': spatial_summary['data_coverage'],
             'prediction': {
                 'probability': round(confidence, 2),
                 'risk_level': risk_level,
                 'color': color,
                 'alert': alert_flag,
+                'is_sufficient': True,
+                'data_coverage': spatial_summary['data_coverage'],
+                'resolved_location': resolved_loc,
+                'local_crime_summary': spatial_summary,
                 'crime_type_probabilities': crime_type_probs,
                 'features': {
-                    'crime_density_km2': crime_density,
-                    'zone_risk_score': zone_risk,
-                    'distance_to_hotspot_km': distance_to_hotspot,
-                    'rolling_avg_7d': rolling_avg['rolling_7d'],
-                    'rolling_avg_14d': rolling_avg['rolling_14d'],
-                    'rolling_avg_30d': rolling_avg['rolling_30d'],
+                    'crimes_500m': c_500m,
+                    'crimes_1km': c_1km,
+                    'crimes_3km': counts.get('3km', 0),
+                    'crimes_5km': counts.get('5km', 0),
+                    'density_1km': densities.get('1km', 0.0),
+                    'nearest_crime_distance_km': dist_nearest,
                     'cyclical_features': time_features
                 },
                 'location': {
                     'latitude': latitude,
-                    'longitude': longitude
+                    'longitude': longitude,
+                    'accuracy': gps_accuracy
                 },
                 'time': {
                     'hour': hour,
@@ -631,33 +636,54 @@ def predict_crime():
                     'is_weekend': bool(is_weekend),
                     'is_high_risk_time': bool(is_high_risk_time)
                 },
-                'recommendations': recommendations,
-                # NEW: Real-time data integration
-                'realtime_impact': risk_components if risk_components else None,
-                'contextual_data': {
-                    'weather': realtime_data['weather'] if realtime_data else None,
-                    'events': realtime_data['events'] if realtime_data else None,
-                    'news': realtime_data['news'] if realtime_data else None
-                } if realtime_data else None
+                'explanation': explanation,
+                'recommendations': recommendations
             },
-            'data_sources': {
-                'ml_model': 'Random Forest (trained on historical data)',
-                'historical_data': 'NCRB India, Open Gov Data, Kaggle datasets',
-                'realtime_apis': 'OpenWeather, Eventbrite/Ticketmaster, NewsAPI' if realtime_data else 'Not configured',
-                'user_reports': f'{len(user_reports)} recent reports'
-            },
-            'disclaimer': '⚠️ Prediction ≠ Accusation. This is a statistical estimate for safety awareness only.',
+            'resolved_location': resolved_loc,
+            'local_crime_summary': spatial_summary,
+            'disclaimer': '⚠️ Prediction ≠ Accusation. This is a statistical estimate for situational safety awareness only.',
             'timestamp': datetime.now().isoformat()
         }
-        
-        print(f"✅ Prediction: {risk_level} ({confidence:.2f}%) - Alert: {alert_flag}")
-        return jsonify(result)
-    
+
+        print(f"✅ Prediction generated: {risk_level} ({confidence:.2f}%) at {resolved_loc.get('locality')}, {resolved_loc.get('city')}")
+        return jsonify(result), 200
+
     except Exception as e:
         error_msg = f"❌ Prediction error: {str(e)}"
         print(error_msg)
         import traceback
         traceback.print_exc()
+        return jsonify({'error': error_msg, 'success': False}), 400
+
+@app.route('/api/reverse-geocode', methods=['POST'])
+def api_reverse_geocode():
+    """Endpoint for reverse geocoding coordinates to City, District, State, Locality, Country"""
+    try:
+        data = request.get_json() or {}
+        lat = data.get('latitude')
+        lon = data.get('longitude')
+        if lat is None or lon is None:
+            return jsonify({'error': 'Latitude and longitude are required', 'success': False}), 400
+
+        resolved = geospatial_pipeline.reverse_geocode(lat, lon)
+        return jsonify(resolved), (200 if resolved.get('success', False) else 400)
+    except Exception as e:
+        return jsonify({'error': str(e), 'success': False}), 500
+
+@app.route('/api/local-crime-summary', methods=['POST'])
+def api_local_crime_summary():
+    """Endpoint to retrieve multi-radius local crime summary and nearby incidents"""
+    try:
+        data = request.get_json() or {}
+        lat = data.get('latitude')
+        lon = data.get('longitude')
+        if lat is None or lon is None:
+            return jsonify({'error': 'Latitude and longitude are required', 'success': False}), 400
+
+        summary = geospatial_pipeline.analyze_location(lat, lon)
+        return jsonify(summary), (200 if summary.get('success', False) else 400)
+    except Exception as e:
+        return jsonify({'error': str(e), 'success': False}), 500
         return jsonify({'error': error_msg, 'success': False}), 400
 
 @app.route('/check-geofence-entry', methods=['POST'])

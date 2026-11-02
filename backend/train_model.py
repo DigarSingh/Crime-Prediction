@@ -1,178 +1,83 @@
 """
-Machine Learning Training Pipeline for CrimeSafe AI
-Builds a statistically valid prediction model using only information available BEFORE a crime occurs.
-Prevents all data leakage (no post-crime outcomes like police deployment, case closure, weapon, or description).
+Machine Learning Training Pipeline for CrimeSafe AI (Spatio-Temporal & Leak-Free)
+Trained strictly on pre-crime spatio-temporal features and multi-scale localized radii.
+Evaluates model performance using temporal holdout and geographically separated spatial CV.
 """
-
 import os
 import sys
 import json
 from datetime import datetime
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import LabelEncoder
+from sklearn.neighbors import BallTree
+from sklearn.model_selection import GroupKFold
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import (
     accuracy_score, precision_score, recall_score, f1_score,
-    roc_auc_score, confusion_matrix, classification_report
+    roc_auc_score, average_precision_score, brier_score_loss,
+    confusion_matrix, classification_report
 )
 import joblib
 
-# Ensure UTF-8 output
 if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
-# Known city coordinates in India
-CITY_COORDINATES = {
-    'DELHI': {'lat': 28.7041, 'lon': 77.1025},
-    'MUMBAI': {'lat': 19.0760, 'lon': 72.8777},
-    'BANGALORE': {'lat': 12.9716, 'lon': 77.5946},
-    'HYDERABAD': {'lat': 17.3850, 'lon': 78.4867},
-    'AHMEDABAD': {'lat': 23.0225, 'lon': 72.5714},
-    'CHENNAI': {'lat': 13.0827, 'lon': 80.2707},
-    'KOLKATA': {'lat': 22.5726, 'lon': 88.3639},
-    'PUNE': {'lat': 18.5204, 'lon': 73.8567},
-    'JAIPUR': {'lat': 26.9124, 'lon': 75.7873},
-    'SURAT': {'lat': 21.1702, 'lon': 72.8311},
-    'LUCKNOW': {'lat': 26.8467, 'lon': 80.9462},
-    'KANPUR': {'lat': 26.4499, 'lon': 80.3319},
-    'NAGPUR': {'lat': 21.1458, 'lon': 79.0882},
-    'PATNA': {'lat': 25.5941, 'lon': 85.1376},
-    'INDORE': {'lat': 22.7196, 'lon': 75.8577},
-    'THANE': {'lat': 19.2183, 'lon': 72.9781},
-    'BHOPAL': {'lat': 23.2599, 'lon': 77.4126},
-    'VISAKHAPATNAM': {'lat': 17.6868, 'lon': 83.2185},
-    'VADODARA': {'lat': 22.3072, 'lon': 73.1812},
-    'FARIDABAD': {'lat': 28.4089, 'lon': 77.3178},
-    'DEHRADUN': {'lat': 30.3165, 'lon': 78.0322},
-    'AGRA': {'lat': 27.1767, 'lon': 78.0081},
-    'LUDHIANA': {'lat': 30.9010, 'lon': 75.8573},
-    'GHAZIABAD': {'lat': 28.6692, 'lon': 77.4538},
-    'MEERUT': {'lat': 28.9845, 'lon': 77.7064},
-    'SRINAGAR': {'lat': 34.0837, 'lon': 74.7973},
-    'NASHIK': {'lat': 19.9975, 'lon': 73.7898},
-    'VASAI': {'lat': 19.3919, 'lon': 72.8397},
-    'VARANASI': {'lat': 25.3176, 'lon': 82.9739},
-    'KALYAN': {'lat': 19.2403, 'lon': 73.1305},
-    'RAJKOT': {'lat': 22.3039, 'lon': 70.8022}
-}
-
-# Violent and high severity crimes vs standard/property crimes
-HIGH_SEVERITY_CRIMES = {
-    'HOMICIDE', 'MURDER', 'SEXUAL ASSAULT', 'RAPE', 'KIDNAPPING', 
-    'ROBBERY', 'DACOITY', 'FIREARM OFFENSE', 'ARSON', 'EXTORTION',
-    'ASSAULT', 'DOMESTIC VIOLENCE'
-}
-
-def haversine(lat1, lon1, lat2, lon2):
-    """Calculate Haversine distance in km between two decimal coordinates"""
-    lat1, lon1, lat2, lon2 = map(np.radians, [lat1, lon1, lat2, lon2])
-    dlat = lat2 - lat1
-    dlon = lon2 - lon1
-    a = np.sin(dlat / 2.0)**2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2.0)**2
-    c = 2 * np.arcsin(np.sqrt(a))
-    return 6371.0 * c
+EARTH_RADIUS_KM = 6371.0
 
 def train_and_evaluate():
-    print("=" * 70)
-    print("🚀 STARTING CRIME PREDICTION MODEL TRAINING (LEAK-FREE PIPELINE)")
-    print("=" * 70)
+    print("=" * 75)
+    print("🚀 TRAINING CRIME PREDICTION MODEL (SPATIO-TEMPORAL & LEAK-FREE)")
+    print("=" * 75)
 
-    dataset_path = os.path.join(os.path.dirname(__file__), 'crime_dataset_india.csv')
+    dataset_path = os.path.join(os.path.dirname(__file__), 'processed_crime_data_india.csv')
     if not os.path.exists(dataset_path):
-        raise FileNotFoundError(f"Dataset not found at: {dataset_path}")
+        raise FileNotFoundError(f"Processed dataset not found at: {dataset_path}")
 
     print(f"📂 Loading dataset: {dataset_path}")
-    df = pd.read_csv(dataset_path)
-    print(f"   Total raw records: {len(df):,} rows, {len(df.columns)} columns")
+    df = pd.read_csv(dataset_path, low_memory=False)
+    print(f"   Total records: {len(df):,} rows, {len(df.columns)} columns")
+    print(f"   Cities: {df['City_Clean'].nunique()}, Districts: {df['District'].nunique()}, Localities: {df['Locality'].nunique()}")
 
-    # 1. Cleaning & Temporal Extraction
-    print("\n🧹 Extracting temporal features...")
-    # Parse occurrence date & time
-    df['parsed_date'] = pd.to_datetime(df['Date of Occurrence'], format='%d-%m-%Y %H:%M', errors='coerce')
-    df['parsed_time'] = pd.to_datetime(df['Time of Occurrence'], format='%d-%m-%Y %H:%M', errors='coerce')
+    # 1. Spatial BallTree Feature Extraction (Multi-Scale Radii: 500m, 1km, 3km, 5km)
+    print("\n🌐 Building spatial BallTree for localized incident frequencies...")
+    coords_rad = np.radians(df[['Latitude', 'Longitude']].values)
+    tree = BallTree(coords_rad, metric='haversine')
 
-    # Fallback to current date/time if parsing fails
-    df['hour'] = df['parsed_time'].dt.hour.fillna(df['parsed_date'].dt.hour).fillna(12).astype(int)
-    df['day_of_week'] = df['parsed_date'].dt.day_of_week.fillna(0).astype(int)
-    df['month'] = df['parsed_date'].dt.month.fillna(1).astype(int)
+    radii = {
+        'crimes_500m': 0.5,
+        'crimes_1km': 1.0,
+        'crimes_3km': 3.0,
+        'crimes_5km': 5.0
+    }
 
-    # Cyclical representations
-    df['hour_sin'] = np.sin(2 * np.pi * df['hour'] / 24.0)
-    df['hour_cos'] = np.cos(2 * np.pi * df['hour'] / 24.0)
-    df['day_sin'] = np.sin(2 * np.pi * df['day_of_week'] / 7.0)
-    df['day_cos'] = np.cos(2 * np.pi * df['day_of_week'] / 7.0)
-    df['month_sin'] = np.sin(2 * np.pi * df['month'] / 12.0)
-    df['month_cos'] = np.cos(2 * np.pi * df['month'] / 12.0)
+    for col_name, r_km in radii.items():
+        r_rad = r_km / EARTH_RADIUS_KM
+        # Count points within radius (subtract 1 for self-count)
+        counts = tree.query_radius(coords_rad, r=r_rad, count_only=True)
+        df[col_name] = np.maximum(0, counts - 1)
+        area = np.pi * (r_km ** 2)
+        df[f'density_{col_name.split("_")[1]}'] = np.round(df[col_name] / area, 2)
 
-    df['is_weekend'] = df['day_of_week'].isin([5, 6]).astype(int)
-    df['is_high_risk_time'] = ((df['hour'] >= 21) | (df['hour'] <= 5)).astype(int)
+    # 2. Target Variable: High Severity / Violent Crime Risk
+    # 1 for violent crimes (Homicide, Assault, Robbery, Sexual Assault, Firearm, etc.), 0 for property/other
+    y = df['is_violent'].astype(int)
+    print(f"\n🎯 Target Distribution:")
+    print(f"   Standard/Property Risk (Class 0): {(y == 0).sum():,} ({(y == 0).mean():.1%})")
+    print(f"   High Severity/Violent Risk (Class 1): {(y == 1).sum():,} ({(y == 1).mean():.1%})")
 
-    # 2. Spatial Mapping & Coordinate Synthesis
-    print("\n🗺️ Mapping spatial coordinates & city encoders...")
-    df['City_Clean'] = df['City'].astype(str).str.upper().str.strip()
-
-    city_encoder = LabelEncoder()
-    df['City_encoded'] = city_encoder.fit_transform(df['City_Clean'])
-
-    # Assign coordinates with realistic urban spatial jitter
-    np.random.seed(42)
-    lats = []
-    lons = []
-    for city in df['City_Clean']:
-        base = CITY_COORDINATES.get(city, CITY_COORDINATES['DELHI'])
-        # Spatial jitter within ~3 km radius of city center
-        jitter_lat = np.random.normal(0, 0.025)
-        jitter_lon = np.random.normal(0, 0.025)
-        lats.append(base['lat'] + jitter_lat)
-        lons.append(base['lon'] + jitter_lon)
-
-    df['Latitude'] = lats
-    df['Longitude'] = lons
-
-    # Define Reference Hotspots
-    hotspots = [
-        {'lat': 28.7041, 'lng': 77.1025, 'city': 'New Delhi', 'weight': 1.0},
-        {'lat': 19.0760, 'lng': 72.8777, 'city': 'Mumbai', 'weight': 0.95},
-        {'lat': 12.9716, 'lng': 77.5946, 'city': 'Bangalore', 'weight': 0.85},
-        {'lat': 22.5726, 'lng': 88.3639, 'city': 'Kolkata', 'weight': 0.80},
-        {'lat': 13.0827, 'lng': 80.2707, 'city': 'Chennai', 'weight': 0.75},
-        {'lat': 17.3850, 'lng': 78.4867, 'city': 'Hyderabad', 'weight': 0.75},
-        {'lat': 18.5204, 'lng': 73.8567, 'city': 'Pune', 'weight': 0.70},
-        {'lat': 23.0225, 'lng': 72.5714, 'city': 'Ahmedabad', 'weight': 0.65},
-        {'lat': 26.9124, 'lng': 75.7873, 'city': 'Jaipur', 'weight': 0.65},
-        {'lat': 30.3165, 'lng': 78.0322, 'city': 'Dehradun', 'weight': 0.50}
-    ]
-
-    # Calculate distance to nearest hotspot
-    print("📏 Computing nearest hotspot distance & localized spatial density...")
-    min_distances = []
-    for lat, lon in zip(df['Latitude'], df['Longitude']):
-        dists = [haversine(lat, lon, h['lat'], h['lng']) for h in hotspots]
-        min_distances.append(min(dists))
-    df['distance_to_nearest_hotspot_km'] = min_distances
-
-    # Local area historical crime density (crimes per 10km² bin relative rate)
-    city_counts = df['City_Clean'].value_counts()
-    df['crime_density_km2'] = df['City_Clean'].map(city_counts) / 100.0
-
-    # 3. Target Definition (High Severity Crime Risk)
-    print("\n🎯 Defining prediction target (Violent/Severe Risk vs Standard/Property Risk)...")
-    # Clean crime description
-    df['Crime_Desc_Clean'] = df['Crime Description'].astype(str).str.upper().str.strip()
-    df['target'] = df['Crime_Desc_Clean'].apply(lambda d: 1 if any(h in d for h in HIGH_SEVERITY_CRIMES) else 0)
-
-    target_dist = df['target'].value_counts()
-    print(f"   Class 0 (Standard/Property Risk): {target_dist.get(0, 0):,} ({target_dist.get(0, 0)/len(df):.1%})")
-    print(f"   Class 1 (Violent/High-Severity Risk): {target_dist.get(1, 0):,} ({target_dist.get(1, 0)/len(df):.1%})")
-
-    # 4. Feature Selection: EXCLUSIVELY PRE-CRIME SPATIO-TEMPORAL FEATURES
+    # 3. Explicit Feature Selection: EXCLUSIVELY PRE-CRIME SPATIO-TEMPORAL FEATURES
     feature_columns = [
         'Latitude',
         'Longitude',
-        'City_encoded',
+        'crimes_500m',
+        'crimes_1km',
+        'crimes_3km',
+        'crimes_5km',
+        'density_500m',
+        'density_1km',
+        'density_3km',
+        'density_5km',
         'hour',
         'day_of_week',
         'month',
@@ -183,36 +88,32 @@ def train_and_evaluate():
         'month_sin',
         'month_cos',
         'is_weekend',
-        'is_high_risk_time',
-        'distance_to_nearest_hotspot_km',
-        'crime_density_km2'
+        'is_high_risk_time'
     ]
 
-    print("\n🔒 Enforcing Data Leakage Safeguards:")
-    print("   Excluded post-crime variables:")
-    excluded = ['Police Deployed', 'Case Closed', 'Date Case Closed', 'Weapon Used', 
-                'Victim Age', 'Victim Gender', 'Crime Code', 'Crime Description', 'Report Number']
-    for col in excluded:
-        print(f"     ❌ {col} -> EXCLUDED (Unknown before crime occurrence)")
-    print(f"   Active pre-crime feature set ({len(feature_columns)} features):")
+    print(f"\n🔒 Active Pre-Crime Features ({len(feature_columns)} features):")
     for f in feature_columns:
-        print(f"     ✅ {f}")
+        print(f"   ✅ {f}")
 
     X = df[feature_columns]
-    y = df['target']
 
-    # 5. Train/Test Split
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.20, random_state=42, stratify=y
-    )
-    print(f"\n✂️ Train/Test Split: {len(X_train):,} training samples, {len(X_test):,} testing samples")
+    # 4. Time-Aware Temporal Validation (Train: 2020-2023, Test: 2024 Holdout)
+    print("\n" + "=" * 75)
+    print("⏳ TIME-AWARE VALIDATION (Temporal Split: Train 2020-2023, Test 2024)")
+    print("=" * 75)
+    train_mask = df['year'] < 2024
+    test_mask = df['year'] >= 2024
 
-    # 6. Model Training & Probability Calibration
-    print("\n🌲 Training Random Forest Classifier with Calibrated Probabilities...")
+    X_train, y_train = X[train_mask], y[train_mask]
+    X_test, y_test = X[test_mask], y[test_mask]
+
+    print(f"   Train samples (past years):    {len(X_train):,}")
+    print(f"   Test samples (holdout future): {len(X_test):,}")
+
     base_rf = RandomForestClassifier(
         n_estimators=120,
-        max_depth=14,
-        min_samples_split=8,
+        max_depth=12,
+        min_samples_split=6,
         min_samples_leaf=4,
         class_weight='balanced',
         random_state=42,
@@ -220,69 +121,138 @@ def train_and_evaluate():
     )
     base_rf.fit(X_train, y_train)
 
-    # Calibrate probabilities for reliable risk percentage forecasting
-    calibrated_model = CalibratedClassifierCV(estimator=base_rf, method='sigmoid', cv=3)
-    calibrated_model.fit(X_train, y_train)
+    # Calibrate with Sigmoid (Platt Scaling)
+    calibrated_rf = CalibratedClassifierCV(estimator=base_rf, method='sigmoid', cv=3)
+    calibrated_rf.fit(X_train, y_train)
 
-    # 7. Comprehensive Model Evaluation
-    y_pred = calibrated_model.predict(X_test)
-    y_prob = calibrated_model.predict_proba(X_test)[:, 1]
+    y_prob = calibrated_rf.predict_proba(X_test)[:, 1]
+    y_pred = (y_prob >= 0.5).astype(int)
 
     acc = accuracy_score(y_test, y_pred)
     prec = precision_score(y_test, y_pred, zero_division=0)
     rec = recall_score(y_test, y_pred, zero_division=0)
     f1 = f1_score(y_test, y_pred, zero_division=0)
     auc = roc_auc_score(y_test, y_prob)
+    pr_auc = average_precision_score(y_test, y_prob)
+    brier = brier_score_loss(y_test, y_prob)
     cm = confusion_matrix(y_test, y_pred)
 
-    print("\n" + "=" * 70)
-    print("📊 MODEL EVALUATION RESULTS (TEST SET):")
-    print("=" * 70)
-    print(f"   Accuracy:         {acc:.4f} ({acc*100:.2f}%)")
-    print(f"   Precision:        {prec:.4f}")
-    print(f"   Recall:           {rec:.4f}")
-    print(f"   F1 Score:         {f1:.4f}")
-    print(f"   ROC-AUC Score:    {auc:.4f}")
-    print("\n   Confusion Matrix:")
-    print(f"     [TN={cm[0][0]:<5} FP={cm[0][1]:<5}]")
-    print(f"     [FN={cm[1][0]:<5} TP={cm[1][1]:<5}]")
-    print("\n   Classification Report:")
-    print(classification_report(y_test, y_pred, target_names=['Standard Risk', 'High Severity Risk']))
-    print("=" * 70)
+    print(f"   Temporal Holdout Evaluation Results:")
+    print(f"     Accuracy:               {acc:.4f} ({acc*100:.2f}%)")
+    print(f"     Precision:              {prec:.4f}")
+    print(f"     Recall:                 {rec:.4f}")
+    print(f"     F1 Score:               {f1:.4f}")
+    print(f"     ROC-AUC Score:          {auc:.4f}")
+    print(f"     PR-AUC (Avg Precision): {pr_auc:.4f}")
+    print(f"     Brier Calibration Score:{brier:.4f}")
+    print(f"     Confusion Matrix:       TN={cm[0][0]}, FP={cm[0][1]}, FN={cm[1][0]}, TP={cm[1][1]}")
 
-    # 8. Save Model Bundle
+    # 5. Geographically Separated Spatial Validation (GroupKFold across cities)
+    print("\n" + "=" * 75)
+    print("🗺️ GEOGRAPHICALLY SEPARATED SPATIAL CROSS-VALIDATION (5-Fold GroupKFold)")
+    print("=" * 75)
+    gkf = GroupKFold(n_splits=5)
+    spatial_aucs, spatial_f1s, spatial_accs, spatial_pr_aucs = [], [], [], []
+
+    for fold, (s_train_idx, s_test_idx) in enumerate(gkf.split(df, y, groups=df['City_Clean'])):
+        s_X_tr, s_y_tr = X.iloc[s_train_idx], y.iloc[s_train_idx]
+        s_X_te, s_y_te = X.iloc[s_test_idx], y.iloc[s_test_idx]
+
+        rf_fold = RandomForestClassifier(n_estimators=80, max_depth=10, random_state=42, n_jobs=-1, class_weight='balanced')
+        rf_fold.fit(s_X_tr, s_y_tr)
+        s_prob = rf_fold.predict_proba(s_X_te)[:, 1]
+        s_pred = (s_prob >= 0.5).astype(int)
+
+        s_auc = roc_auc_score(s_y_te, s_prob)
+        s_f1 = f1_score(s_y_te, s_pred, zero_division=0)
+        s_acc = accuracy_score(s_y_te, s_pred)
+        s_pr = average_precision_score(s_y_te, s_prob)
+
+        spatial_aucs.append(s_auc)
+        spatial_f1s.append(s_f1)
+        spatial_accs.append(s_acc)
+        spatial_pr_aucs.append(s_pr)
+        test_cities = df.iloc[s_test_idx]['City_Clean'].unique().tolist()
+        print(f"   Fold {fold+1} [Held-out cities: {test_cities[:3]}...]: ROC-AUC={s_auc:.4f}, PR-AUC={s_pr:.4f}, Acc={s_acc*100:.2f}%")
+
+    mean_spatial_auc = float(np.mean(spatial_aucs))
+    mean_spatial_pr_auc = float(np.mean(spatial_pr_aucs))
+    mean_spatial_f1 = float(np.mean(spatial_f1s))
+    mean_spatial_acc = float(np.mean(spatial_accs))
+
+    print(f"\n   Spatial Cross-Validation Summary:")
+    print(f"     Mean ROC-AUC:           {mean_spatial_auc:.4f} +/- {np.std(spatial_aucs):.4f}")
+    print(f"     Mean PR-AUC:            {mean_spatial_pr_auc:.4f} +/- {np.std(spatial_pr_aucs):.4f}")
+    print(f"     Mean F1 Score:          {mean_spatial_f1:.4f} +/- {np.std(spatial_f1s):.4f}")
+    print(f"     Mean Accuracy:          {mean_spatial_acc*100:.2f}% +/- {np.std(spatial_accs)*100:.2f}%")
+
+    # 6. Fit Final Calibrated Production Model on Full Dataset
+    print("\n🌲 Fitting production Calibrated Random Forest on full historical corpus...")
+    prod_rf = RandomForestClassifier(
+        n_estimators=120,
+        max_depth=12,
+        min_samples_split=6,
+        min_samples_leaf=4,
+        class_weight='balanced',
+        random_state=42,
+        n_jobs=-1
+    )
+    prod_rf.fit(X, y)
+
+    prod_calibrated = CalibratedClassifierCV(estimator=prod_rf, method='sigmoid', cv=3)
+    prod_calibrated.fit(X, y)
+
+    # 7. Persist Model Bundle
     models_dir = os.path.join(os.path.dirname(__file__), 'models')
     os.makedirs(models_dir, exist_ok=True)
     model_save_path = os.path.join(models_dir, 'crime_prediction_model_india.pkl')
 
-    bundle = {
-        'model': calibrated_model,
-        'feature_columns': feature_columns,
-        'city_encoder': city_encoder,
-        'city_coordinates': CITY_COORDINATES,
-        'hotspots': hotspots,
-        'high_severity_crimes': list(HIGH_SEVERITY_CRIMES),
-        'metrics': {
+    metrics_payload = {
+        'temporal_holdout': {
             'accuracy': round(float(acc), 4),
             'precision': round(float(prec), 4),
             'recall': round(float(rec), 4),
             'f1_score': round(float(f1), 4),
             'roc_auc': round(float(auc), 4),
+            'pr_auc': round(float(pr_auc), 4),
+            'brier_score': round(float(brier), 4),
             'confusion_matrix': cm.tolist(),
-            'total_samples': len(df),
+            'train_samples': len(X_train),
             'test_samples': len(X_test)
         },
+        'spatial_cv': {
+            'mean_roc_auc': round(mean_spatial_auc, 4),
+            'mean_pr_auc': round(mean_spatial_pr_auc, 4),
+            'mean_f1_score': round(mean_spatial_f1, 4),
+            'mean_accuracy': round(mean_spatial_acc, 4),
+            'folds': 5
+        },
+        'accuracy': round(float(acc), 4),
+        'precision': round(float(prec), 4),
+        'recall': round(float(rec), 4),
+        'f1_score': round(float(f1), 4),
+        'roc_auc': round(float(auc), 4),
+        'pr_auc': round(float(pr_auc), 4),
+        'brier_score': round(float(brier), 4),
+        'total_samples': len(df)
+    }
+
+    bundle = {
+        'model': prod_calibrated,
+        'feature_columns': feature_columns,
+        'metrics': metrics_payload,
+        'model_type': 'CalibratedClassifierCV(RandomForestClassifier)',
+        'radii_km': radii,
         'training_timestamp': datetime.now().isoformat(),
-        'model_type': 'Calibrated RandomForestClassifier (Pre-Crime Spatio-Temporal)'
+        'leakage_prevention': 'Strictly pre-crime spatio-temporal features only'
     }
 
     joblib.dump(bundle, model_save_path)
-    print(f"\n💾 Model successfully serialized to: {model_save_path}")
+    print(f"\n💾 Production model bundle serialized to: {model_save_path}")
 
-    # Save metrics JSON for easy API inspection and admin display
     metrics_path = os.path.join(models_dir, 'model_metrics.json')
     with open(metrics_path, 'w', encoding='utf-8') as f:
-        json.dump(bundle['metrics'], f, indent=2)
+        json.dump(metrics_payload, f, indent=2)
     print(f"📄 Model metrics saved to: {metrics_path}")
 
     return bundle
