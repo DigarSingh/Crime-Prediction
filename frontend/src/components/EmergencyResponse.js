@@ -350,17 +350,34 @@ const EmergencyResponse = () => {
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <div className="text-xs">
-                    <span className="text-slate-400">Direct Line:</span>{' '}
-                    <span className="font-mono font-semibold text-slate-800">{st.phone}</span>
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="text-slate-500 font-medium">Direct Office Line:</span>{' '}
+                      <span className="font-mono font-bold text-slate-900">{st.phone}</span>
+                    </div>
+                    <a
+                      href={`tel:${st.phone}`}
+                      className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded shadow-sm transition-colors flex items-center gap-1"
+                    >
+                      <span>📞</span> Dial Office
+                    </a>
                   </div>
-                  <a
-                    href={`tel:${st.phone}`}
-                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-md shadow-sm transition-colors flex items-center gap-1.5"
-                  >
-                    <span>📞</span> Call Station
-                  </a>
+
+                  {st.cug_mobile && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-slate-50">
+                      <div>
+                        <span className="text-slate-500 font-medium">Duty Officer (CUG):</span>{' '}
+                        <span className="font-mono font-bold text-emerald-700">{st.cug_mobile}</span>
+                      </div>
+                      <a
+                        href={`tel:${st.cug_mobile}`}
+                        className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded shadow-sm transition-colors flex items-center gap-1"
+                      >
+                        <span>📱</span> Call Officer
+                      </a>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
