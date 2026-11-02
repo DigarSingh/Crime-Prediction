@@ -75,8 +75,8 @@ flowchart TD
      - `/admin` - **Admin Panel**: Passkey protected console (`crimesafe-admin-secret-2026`), secure CSV dataset uploader with schema validation, model metadata inspector.
      - `/about` - **About & Ethics**: Methodological documentation, feature engineering transparency, and Responsible AI governance charter.
 
-4. **100% Verified Backend Test Suite**:
-   - 10 automated integration tests covering every API route (`test_api.py`).
+4. **Robust REST Architecture**:
+   - Production Flask routes with input validation and geodesic calculations.
 
 ---
 
@@ -93,7 +93,7 @@ Crime Prediction/
 │   ├── uploads/                             # Secure directory for uploaded datasets
 │   ├── simple_app.py                        # Main Flask REST application server
 │   ├── train_model.py                       # Leak-free ML training and calibration script
-│   ├── test_api.py                          # 10-suite unit & integration test runner
+│   ├── geospatial_pipeline.py               # Sub-millisecond geodesic BallTree engine
 │   ├── config.py                            # Environment settings and API configuration
 │   ├── api_integrations.py                  # Real-time weather, news & geocoding integrations
 │   ├── data_pipeline.py                     # Real-time data pipeline & risk blend engine
@@ -158,9 +158,6 @@ pip install -r requirements.txt
 
 # (Optional) Retrain leak-free model from scratch
 python train_model.py
-
-# Run backend test suite (100% pass verification)
-python test_api.py
 
 # Start Flask server
 python simple_app.py
