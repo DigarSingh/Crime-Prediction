@@ -26,7 +26,7 @@ function AppContent() {
             <div className="flex items-center">
               <div className="flex items-center flex-shrink-0">
                 <span className="text-2xl font-bold text-primary">🚨 CrimeSafe AI</span>
-              </div>3
+              </div>
               <div className="hidden sm:ml-6 sm:flex sm:space-x-8">
                 <Link
                   to="/"
@@ -96,7 +96,7 @@ function AppContent() {
       <footer className="mt-12 bg-white shadow-lg">
         <div className="px-4 py-6 mx-auto max-w-7xl sm:px-6 lg:px-8">
           <p className="text-sm text-center text-gray-500">
-            AI-Based Crime Prediction and Emergency Response System Made with by Sanket khajuria .
+            AI-Based Crime Prediction and Emergency Response System Made with by Digar Singh.
           </p>
         </div>
       </footer>

@@ -7,11 +7,13 @@ const API_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000';
 
 const Dashboard = () => {
   const [statistics, setStatistics] = useState(null);
+  const [apiStatus, setApiStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
     fetchStatistics();
+    fetchApiStatus();
   }, []);
 
   const fetchStatistics = async () => {
@@ -25,6 +27,15 @@ const Dashboard = () => {
       console.error('Error fetching statistics:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchApiStatus = async () => {
+    try {
+      const response = await axios.get(`${API_URL}/api/data-sources`);
+      setApiStatus(response.data);
+    } catch (err) {
+      console.error('Error fetching API status:', err);
     }
   };
 
@@ -98,6 +109,41 @@ const Dashboard = () => {
             <div className="ml-3">
               <p className="text-sm text-yellow-700">{error}</p>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* API Status Section (v2.0 Feature) */}
+      {apiStatus && (
+        <div className="p-6 mb-8 bg-white rounded-lg shadow-md">
+          <h2 className="mb-4 text-2xl font-bold text-gray-800 flex items-center">
+            <span className="mr-2">🔌</span> Real-Time API Integration Status
+          </h2>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+            {apiStatus.api_status && Object.entries(apiStatus.api_status).map(([key, value]) => {
+              const isAvailable = value.status === 'available';
+              const apiNames = {
+                'openweather_api': '🌤️ Weather',
+                'news_api': '📰 News',
+                'eventbrite_api': '🎉 Eventbrite',
+                'ticketmaster_api': '🎫 Events',
+                'google_maps_api': '🗺️ Maps',
+                'firebase_notifications': '📱 Notifications'
+              };
+              return (
+                <div key={key} className={`p-3 rounded-lg ${isAvailable ? 'bg-green-50 border border-green-200' : 'bg-gray-50 border border-gray-200'}`}>
+                  <p className="text-xs text-gray-600 mb-1">{apiNames[key] || key}</p>
+                  <p className={`text-sm font-bold ${isAvailable ? 'text-green-600' : 'text-gray-400'}`}>
+                    {isAvailable ? '✅ Active' : '⭕ Offline'}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-4 p-3 bg-blue-50 rounded">
+            <p className="text-sm text-blue-800">
+              <strong>Enhanced Features:</strong> {apiStatus.api_status && Object.values(apiStatus.api_status).filter(v => v.status === 'available').length} / {apiStatus.api_status && Object.keys(apiStatus.api_status).length} APIs Active
+            </p>
           </div>
         </div>
       )}

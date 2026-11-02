@@ -4,17 +4,23 @@ echo Starting Crime Prediction System
 echo ====================================
 echo.
 
+set PYTHONUTF8=1
+
 echo Starting Backend Server...
-cd backend
-start cmd /k "python app.py"
+cd /d "%~dp0backend"
+if exist venv\Scripts\activate.bat (
+    start "CrimeSafe Backend" cmd /k "call venv\Scripts\activate.bat && python simple_app.py"
+) else (
+    start "CrimeSafe Backend" cmd /k "python simple_app.py"
+)
 
 echo.
 echo Waiting for backend to initialize...
 timeout /t 5 /nobreak > nul
 
 echo Starting Frontend Server...
-cd ..\frontend
-start cmd /k "npm start"
+cd /d "%~dp0frontend"
+start "CrimeSafe Frontend" cmd /k "npm start"
 
 echo.
 echo ====================================

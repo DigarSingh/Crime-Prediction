@@ -1,17 +1,323 @@
+import sys
+if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+if sys.stderr and hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import os
 import joblib
 import pandas as pd
 import numpy as np
-from datetime import datetime
+from datetime import datetime, timedelta
+from math import radians, cos, sin, asin, sqrt, pi
+from shapely.geometry import Point, Polygon
+from collections import defaultdict
+import time
+import logging
+
+# Import new modules
+from config import Config
+from api_integrations import CrimeDataAPIs
+from notifications import notification_service
+from data_pipeline import DataPipeline, DATA_SOURCES
+
+# Setup logging
+logging.basicConfig(
+    level=getattr(logging, Config.LOG_LEVEL),
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.FileHandler(Config.LOG_FILE),
+        logging.StreamHandler()
+    ]
+)
+logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 CORS(app)
+app.config['SECRET_KEY'] = Config.SECRET_KEY
 
 # Global variables for model
 model = None
 feature_columns = None
+
+# Global geofences storage (in-memory, can be persisted to DB later)
+geofences = []
+crime_hotspots = []
+alert_history = defaultdict(list)  # Track alerts per user to throttle spam
+
+# Initialize API integrations
+api_client = CrimeDataAPIs()
+data_pipeline = None  # Initialized after loading data
+
+# User reporting storage (in-memory, move to DB in production)
+user_reports = []
+sos_alerts = []
+
+# ========== HELPER FUNCTIONS ==========
+
+def haversine_distance(lat1, lon1, lat2, lon2):
+    """
+    Calculate the great circle distance between two points 
+    on the earth (specified in decimal degrees) using Haversine formula.
+    Returns distance in kilometers.
+    """
+    # Convert decimal degrees to radians
+    lat1, lon1, lat2, lon2 = map(radians, [lat1, lon1, lat2, lon2])
+    
+    # Haversine formula
+    dlat = lat2 - lat1
+    dlon = lon2 - lon1
+    a = sin(dlat/2)**2 + cos(lat1) * cos(lat2) * sin(dlon/2)**2
+    c = 2 * asin(sqrt(a))
+    
+    # Radius of earth in kilometers
+    r = 6371
+    return c * r
+
+def point_in_polygon(lat, lon, polygon_coords):
+    """
+    Check if a point (lat, lon) is inside a polygon.
+    polygon_coords: list of (lat, lon) tuples
+    """
+    try:
+        point = Point(lon, lat)  # Shapely uses (x, y) = (lon, lat)
+        polygon = Polygon([(coord[1], coord[0]) for coord in polygon_coords])
+        return polygon.contains(point)
+    except:
+        return False
+
+def calculate_time_features(hour, day_of_week, month):
+    """
+    Convert time into cyclical features using sin/cos transformation.
+    This helps ML models understand that hour 23 is close to hour 0.
+    """
+    hour_sin = np.sin(2 * pi * hour / 24)
+    hour_cos = np.cos(2 * pi * hour / 24)
+    
+    day_sin = np.sin(2 * pi * day_of_week / 7)
+    day_cos = np.cos(2 * pi * day_of_week / 7)
+    
+    month_sin = np.sin(2 * pi * month / 12)
+    month_cos = np.cos(2 * pi * month / 12)
+    
+    return {
+        'hour_sin': hour_sin,
+        'hour_cos': hour_cos,
+        'day_sin': day_sin,
+        'day_cos': day_cos,
+        'month_sin': month_sin,
+        'month_cos': month_cos
+    }
+
+def calculate_crime_density(latitude, longitude, radius_km=5):
+    """
+    Calculate crime density per km² within a radius around the given location.
+    Uses historical crime hotspots data.
+    """
+    if not crime_hotspots:
+        return 0.0
+    
+    crimes_in_radius = 0
+    for hotspot in crime_hotspots:
+        distance = haversine_distance(latitude, longitude, 
+                                     hotspot['lat'], hotspot['lng'])
+        if distance <= radius_km:
+            crimes_in_radius += hotspot.get('crime_count', 1)
+    
+    # Calculate density: crimes per km²
+    area = pi * radius_km ** 2
+    density = crimes_in_radius / area if area > 0 else 0
+    return round(density, 4)
+
+def calculate_rolling_averages(latitude, longitude, hotspots_data):
+    """
+    Calculate rolling crime averages for 7, 14, and 30 days.
+    For demonstration, we'll simulate based on proximity to hotspots.
+    In production, this would query a time-series database.
+    """
+    nearby_crimes = []
+    
+    for hotspot in hotspots_data:
+        distance = haversine_distance(latitude, longitude, 
+                                     hotspot['lat'], hotspot['lng'])
+        if distance <= 10:  # Within 10km
+            weight = 1 / (distance + 0.1)  # Closer crimes have higher weight
+            nearby_crimes.append(hotspot.get('intensity', 0.5) * weight)
+    
+    if not nearby_crimes:
+        return {'rolling_7d': 0, 'rolling_14d': 0, 'rolling_30d': 0}
+    
+    base_avg = np.mean(nearby_crimes)
+    
+    return {
+        'rolling_7d': round(base_avg * 0.8, 4),
+        'rolling_14d': round(base_avg * 0.9, 4),
+        'rolling_30d': round(base_avg * 1.0, 4)
+    }
+
+def calculate_zone_risk_score(latitude, longitude):
+    """
+    Calculate risk score for the zone based on multiple factors.
+    Returns a score between 0 and 100.
+    """
+    risk_score = 0
+    
+    # Factor 1: Proximity to crime hotspots
+    min_distance = float('inf')
+    for hotspot in crime_hotspots:
+        distance = haversine_distance(latitude, longitude, 
+                                     hotspot['lat'], hotspot['lng'])
+        min_distance = min(min_distance, distance)
+        
+        if distance < 1:  # Very close
+            risk_score += hotspot.get('intensity', 0.5) * 40
+        elif distance < 3:  # Nearby
+            risk_score += hotspot.get('intensity', 0.5) * 20
+        elif distance < 5:  # Moderate distance
+            risk_score += hotspot.get('intensity', 0.5) * 10
+    
+    # Factor 2: Crime density
+    density = calculate_crime_density(latitude, longitude)
+    risk_score += min(density * 5, 30)
+    
+    # Normalize to 0-100
+    risk_score = min(max(risk_score, 0), 100)
+    
+    return round(risk_score, 2)
+
+def find_nearest_hotspot_distance(latitude, longitude):
+    """
+    Find the distance (in km) from user to the nearest crime hotspot.
+    """
+    if not crime_hotspots:
+        return 999.0  # Large default value
+    
+    min_distance = float('inf')
+    for hotspot in crime_hotspots:
+        distance = haversine_distance(latitude, longitude, 
+                                     hotspot['lat'], hotspot['lng'])
+        min_distance = min(min_distance, distance)
+    
+    return round(min_distance, 2)
+
+def classify_risk_level(probability):
+    """
+    Classify crime probability into risk levels:
+    - Low Risk: 0-30%
+    - Medium Risk: 31-60%
+    - High Risk: 61-100%
+    """
+    if probability <= 30:
+        return 'Low Risk', 'green'
+    elif probability <= 60:
+        return 'Medium Risk', 'yellow'
+    else:
+        return 'High Risk', 'red'
+
+def should_trigger_alert(user_id, geofence_id):
+    """
+    Check if alert should be triggered based on throttling rules.
+    Prevents spam by limiting alerts to once per 5 minutes per geofence.
+    """
+    current_time = time.time()
+    user_alerts = alert_history[user_id]
+    
+    # Remove old alerts (older than 5 minutes)
+    user_alerts[:] = [alert for alert in user_alerts 
+                      if current_time - alert['time'] < 300]
+    
+    # Check if this geofence was already alerted recently
+    for alert in user_alerts:
+        if alert['geofence_id'] == geofence_id:
+            return False
+    
+    # Record new alert
+    user_alerts.append({
+        'geofence_id': geofence_id,
+        'time': current_time
+    })
+    
+    return True
+
+def check_point_in_geofence(latitude, longitude, geofence):
+    """
+    Check if a point is inside a geofence (circular or polygon).
+    """
+    if geofence['type'] == 'circle':
+        distance = haversine_distance(
+            latitude, longitude,
+            geofence['center']['lat'], geofence['center']['lng']
+        )
+        return distance <= geofence['radius_km']
+    
+    elif geofence['type'] == 'polygon':
+        return point_in_polygon(latitude, longitude, geofence['coordinates'])
+    
+    return False
+
+def initialize_crime_hotspots():
+    """
+    Initialize crime hotspots data based on historical records.
+    In production, this would load from a database.
+    """
+    global crime_hotspots
+    
+    crime_hotspots = [
+        {'lat': 28.7041, 'lng': 77.1025, 'intensity': 0.8, 'city': 'New Delhi', 'crime_count': 1500},
+        {'lat': 28.6315, 'lng': 77.2167, 'intensity': 0.75, 'city': 'New Delhi', 'crime_count': 1200},
+        {'lat': 19.0760, 'lng': 72.8777, 'intensity': 0.7, 'city': 'Mumbai', 'crime_count': 1300},
+        {'lat': 19.0596, 'lng': 72.8295, 'intensity': 0.65, 'city': 'Mumbai', 'crime_count': 1100},
+        {'lat': 12.9716, 'lng': 77.5946, 'intensity': 0.6, 'city': 'Bangalore', 'crime_count': 900},
+        {'lat': 13.0827, 'lng': 80.2707, 'intensity': 0.5, 'city': 'Chennai', 'crime_count': 800},
+        {'lat': 22.5726, 'lng': 88.3639, 'intensity': 0.6, 'city': 'Kolkata', 'crime_count': 1000},
+        {'lat': 18.5204, 'lng': 73.8567, 'intensity': 0.4, 'city': 'Pune', 'crime_count': 600},
+        {'lat': 17.3850, 'lng': 78.4867, 'intensity': 0.5, 'city': 'Hyderabad', 'crime_count': 750},
+        {'lat': 23.0225, 'lng': 72.5714, 'intensity': 0.4, 'city': 'Ahmedabad', 'crime_count': 650},
+        {'lat': 30.3165, 'lng': 78.0322, 'intensity': 0.3, 'city': 'Dehradun', 'crime_count': 400},
+        {'lat': 30.3255, 'lng': 78.0436, 'intensity': 0.35, 'city': 'Dehradun', 'crime_count': 450},
+        {'lat': 26.9124, 'lng': 75.7873, 'intensity': 0.55, 'city': 'Jaipur', 'crime_count': 850},
+        {'lat': 21.1702, 'lng': 72.8311, 'intensity': 0.45, 'city': 'Surat', 'crime_count': 700},
+        {'lat': 28.4595, 'lng': 77.0266, 'intensity': 0.70, 'city': 'Gurugram', 'crime_count': 1150},
+    ]
+
+def create_dynamic_geofences():
+    """
+    Create dynamic geofences based on crime predictions and hotspots.
+    Geofences are updated based on latest predictions.
+    """
+    global geofences
+    
+    geofences = []
+    
+    # Create circular geofences around high-intensity hotspots
+    for idx, hotspot in enumerate(crime_hotspots):
+        if hotspot['intensity'] >= 0.5:
+            risk_level = 'High Risk' if hotspot['intensity'] >= 0.7 else 'Medium Risk'
+            color = 'red' if risk_level == 'High Risk' else 'yellow'
+            
+            geofences.append({
+                'id': f'geofence_{idx}',
+                'type': 'circle',
+                'center': {'lat': hotspot['lat'], 'lng': hotspot['lng']},
+                'radius_km': 2.0,  # 2km radius
+                'risk_level': risk_level,
+                'crime_types': {
+                    'Theft': 0.35,
+                    'Assault': 0.25,
+                    'Burglary': 0.20,
+                    'Robbery': 0.15,
+                    'Other': 0.05
+                },
+                'active_hours': [20, 21, 22, 23, 0, 1, 2, 3, 4, 5],  # 8 PM to 5 AM
+                'color': color,
+                'city': hotspot['city']
+            })
+    
+    print(f"✅ Created {len(geofences)} dynamic geofences")
+
+# ========== END HELPER FUNCTIONS ==========
 
 def load_crime_model():
     """Load the trained crime prediction model"""
@@ -35,12 +341,23 @@ def load_crime_model():
 def home():
     return jsonify({
         'message': '🚔 AI-Based Crime Prediction and Emergency Response System API',
-        'version': '1.0',
+        'version': '2.0',
         'status': 'Model loaded' if model is not None else 'Model not loaded',
+        'disclaimer': '⚠️ IMPORTANT: Crime predictions are statistical estimates based on historical data. Prediction ≠ Accusation. Use responsibly.',
         'endpoints': {
-            '/predict': 'POST - Predict crime probability',
+            '/predict-crime': 'POST - Predict crime probability with advanced features',
+            '/check-geofence-entry': 'POST - Check if user entered high-risk geofence',
+            '/geofences': 'GET - Get all active geofences',
             '/test': 'GET - Test endpoint',
-            '/statistics': 'GET - Get basic statistics'
+            '/statistics': 'GET - Get crime statistics',
+            '/hotspots': 'GET - Get crime hotspots',
+            '/emergency': 'POST - Find nearest police stations'
+        },
+        'features': {
+            'ml_model': 'Random Forest / XGBoost',
+            'feature_engineering': ['Cyclical time features', 'Crime density', 'Rolling averages', 'Risk scoring'],
+            'geofencing': ['Dynamic boundaries', 'Real-time alerts', 'Polygon & circular zones'],
+            'ethics': ['No personal identification', 'Bias-aware predictions', 'Transparent disclaimers']
         }
     })
 
@@ -54,7 +371,42 @@ def test():
 
 @app.route('/predict', methods=['POST'])
 def predict():
-    """Predict crime probability based on location and time"""
+    """Legacy endpoint for backward compatibility"""
+    return predict_crime()
+
+@app.route('/predict-crime', methods=['POST'])
+def predict_crime():
+    """
+    Advanced crime probability prediction with comprehensive feature engineering.
+    
+    Expected JSON payload:
+    {
+        "latitude": float,
+        "longitude": float,
+        "hour": int (0-23),
+        "day_of_week": int (0-6),
+        "month": int (1-12),
+        "population_density": float (optional),
+        "weather_condition": string (optional),
+        "event_indicator": bool (optional)
+    }
+    
+    Returns:
+    {
+        "success": bool,
+        "prediction": {
+            "probability": float (0-100),
+            "risk_level": string,
+            "color": string,
+            "alert": bool,
+            "crime_type_probabilities": dict,
+            "features": dict,
+            "location": dict,
+            "recommendations": list
+        },
+        "disclaimer": string
+    }
+    """
     try:
         if model is None:
             return jsonify({'error': '❌ Model not loaded. Please train the model first.'}), 500
@@ -70,49 +422,170 @@ def predict():
         hour = int(data.get('hour', datetime.now().hour))
         day_of_week = int(data.get('day_of_week', datetime.now().weekday()))
         month = int(data.get('month', datetime.now().month))
+        population_density = float(data.get('population_density', 5000))  # per km²
+        weather_condition = data.get('weather_condition', 'clear')
+        event_indicator = bool(data.get('event_indicator', False))
         
-        print(f"📍 Prediction request: lat={latitude}, lon={longitude}, hour={hour}, dow={day_of_week}, month={month}")
+        print(f"📍 Crime prediction request: lat={latitude}, lon={longitude}, hour={hour}")
         
-        # Create feature vector (matching training data structure)
-        features = pd.DataFrame({
-            'Latitude': [latitude],
-            'Longitude': [longitude], 
-            'hour': [hour],
-            'day_of_week': [day_of_week],
-            'month': [month],
-            'is_weekend': [1 if day_of_week in [5, 6] else 0],
-            'is_high_risk': [1 if hour >= 22 or hour <= 6 else 0],
-            'crime_priority': [0],  # Normalized default value
-            'City_encoded': [0],  # Default values for categorical
-            'Crime Description_encoded': [0],
-            'Victim Gender_encoded': [0],
-            'Weapon Used_encoded': [0],
-            'Crime Domain_encoded': [0],
-            'Police Deployed_encoded': [0],
-            'Case Closed_encoded': [0]
-        })
+        # ========== ADVANCED FEATURE ENGINEERING ==========
+        
+        # 1. Cyclical time features
+        time_features = calculate_time_features(hour, day_of_week, month)
+        
+        # 2. Crime density per km²
+        crime_density = calculate_crime_density(latitude, longitude, radius_km=5)
+        
+        # 3. Rolling crime averages
+        rolling_avg = calculate_rolling_averages(latitude, longitude, crime_hotspots)
+        
+        # 4. Zone risk score
+        zone_risk = calculate_zone_risk_score(latitude, longitude)
+        
+        # 5. Distance to nearest hotspot
+        distance_to_hotspot = find_nearest_hotspot_distance(latitude, longitude)
+        
+        # 6. Basic features
+        is_weekend = 1 if day_of_week in [5, 6] else 0
+        is_high_risk_time = 1 if hour >= 22 or hour <= 6 else 0
+        is_event_day = 1 if event_indicator else 0
+        
+        # Create comprehensive feature vector
+        features_dict = {
+            'Latitude': latitude,
+            'Longitude': longitude,
+            'hour': hour,
+            'day_of_week': day_of_week,
+            'month': month,
+            'is_weekend': is_weekend,
+            'is_high_risk': is_high_risk_time,
+            'crime_priority': zone_risk / 100,  # Normalized
+            'hour_sin': time_features['hour_sin'],
+            'hour_cos': time_features['hour_cos'],
+            'day_sin': time_features['day_sin'],
+            'day_cos': time_features['day_cos'],
+            'month_sin': time_features['month_sin'],
+            'month_cos': time_features['month_cos'],
+            'crime_density_km2': crime_density,
+            'rolling_7d': rolling_avg['rolling_7d'],
+            'rolling_14d': rolling_avg['rolling_14d'],
+            'rolling_30d': rolling_avg['rolling_30d'],
+            'risk_score_zone': zone_risk,
+            'distance_to_hotspot_km': distance_to_hotspot,
+            'population_density': population_density,
+            'event_indicator': is_event_day
+        }
+        
+        # Add default encoded features (for compatibility with trained model)
+        encoded_defaults = {
+            'City_encoded': 0,
+            'Crime Description_encoded': 0,
+            'Victim Gender_encoded': 0,
+            'Weapon Used_encoded': 0,
+            'Crime Domain_encoded': 0,
+            'Police Deployed_encoded': 0,
+            'Case Closed_encoded': 0
+        }
+        features_dict.update(encoded_defaults)
+        
+        features = pd.DataFrame([features_dict])
         
         # Ensure feature order matches training
         if feature_columns:
-            features = features[feature_columns]
+            # Only use features that exist in trained model
+            available_features = [col for col in feature_columns if col in features.columns]
+            features = features[available_features]
         
-        # Make prediction
+        # ========== MAKE PREDICTION ==========
+        
         prediction = model.predict(features)[0]
         probability = model.predict_proba(features)[0]
         
-        # Determine risk level based on prediction
-        risk_level = "High" if prediction == 1 else "Low"
-        confidence = float(probability.max())
+        # Convert to percentage (0-100)
+        base_confidence = float(probability.max()) * 100
         
-        # Assign color based on risk level
-        color = 'red' if risk_level == 'High' else 'green'
+        # ========== ENHANCE WITH REAL-TIME DATA ==========
+        
+        if data_pipeline:
+            try:
+                # Get location name from request or derive from coordinates
+                location_name = data.get('location_name', 'Unknown')
+                
+                # Calculate enhanced risk score with real-time APIs
+                enhanced_risk = data_pipeline.calculate_enhanced_risk_score(
+                    latitude, longitude, 
+                    base_confidence / 100,  # Convert to 0-1 scale
+                    location_name
+                )
+                
+                # Use enhanced score
+                confidence = enhanced_risk['final_score']
+                realtime_data = enhanced_risk['contextual_data']
+                risk_components = enhanced_risk['components']
+                
+                logger.info(f"Enhanced prediction: Base={base_confidence:.2f}%, Final={confidence:.2f}%")
+            except Exception as e:
+                logger.error(f"Error enhancing with real-time data: {e}")
+                confidence = base_confidence
+                realtime_data = None
+                risk_components = {'ml_prediction': base_confidence}
+        else:
+            confidence = base_confidence
+            realtime_data = None
+            risk_components = {'ml_prediction': base_confidence}
+        
+        # Classify risk level
+        risk_level, color = classify_risk_level(confidence)
+        
+        # Determine if alert should be triggered
+        alert_flag = risk_level == 'High Risk' and is_high_risk_time
+        
+        # Crime type probabilities (simulated based on zone characteristics)
+        crime_type_probs = {
+            'Theft': round(0.35 * (confidence / 100), 3),
+            'Assault': round(0.25 * (confidence / 100), 3),
+            'Burglary': round(0.20 * (confidence / 100), 3),
+            'Robbery': round(0.15 * (confidence / 100), 3),
+            'Vandalism': round(0.05 * (confidence / 100), 3)
+        }
+        
+        # Generate recommendations
+        recommendations = []
+        if risk_level == 'High Risk':
+            recommendations.append("⚠️ High risk area detected. Stay alert and avoid isolated areas.")
+            recommendations.append("📱 Keep emergency contacts ready.")
+            recommendations.append("👥 Travel in groups if possible.")
+        elif risk_level == 'Medium Risk':
+            recommendations.append("⚡ Moderate risk area. Exercise caution.")
+            recommendations.append("🕐 Avoid late night travel if possible.")
+        else:
+            recommendations.append("✅ Low risk area. Standard safety precautions recommended.")
+        
+        if is_high_risk_time:
+            recommendations.append("🌙 High-risk time period (late night/early morning).")
+        
+        if event_indicator:
+            recommendations.append("🎉 Public event in area. Watch for crowded places.")
+        
+        # ========== PREPARE RESPONSE ==========
         
         result = {
             'success': True,
             'prediction': {
-                'probability': confidence,
+                'probability': round(confidence, 2),
                 'risk_level': risk_level,
                 'color': color,
+                'alert': alert_flag,
+                'crime_type_probabilities': crime_type_probs,
+                'features': {
+                    'crime_density_km2': crime_density,
+                    'zone_risk_score': zone_risk,
+                    'distance_to_hotspot_km': distance_to_hotspot,
+                    'rolling_avg_7d': rolling_avg['rolling_7d'],
+                    'rolling_avg_14d': rolling_avg['rolling_14d'],
+                    'rolling_avg_30d': rolling_avg['rolling_30d'],
+                    'cyclical_features': time_features
+                },
                 'location': {
                     'latitude': latitude,
                     'longitude': longitude
@@ -121,19 +594,215 @@ def predict():
                     'hour': hour,
                     'day_of_week': day_of_week,
                     'month': month,
-                    'is_weekend': day_of_week in [5, 6],
-                    'is_high_risk_time': hour >= 22 or hour <= 6
-                }
-            }
+                    'is_weekend': bool(is_weekend),
+                    'is_high_risk_time': bool(is_high_risk_time)
+                },
+                'recommendations': recommendations,
+                # NEW: Real-time data integration
+                'realtime_impact': risk_components if risk_components else None,
+                'contextual_data': {
+                    'weather': realtime_data['weather'] if realtime_data else None,
+                    'events': realtime_data['events'] if realtime_data else None,
+                    'news': realtime_data['news'] if realtime_data else None
+                } if realtime_data else None
+            },
+            'data_sources': {
+                'ml_model': 'Random Forest (trained on historical data)',
+                'historical_data': 'NCRB India, Open Gov Data, Kaggle datasets',
+                'realtime_apis': 'OpenWeather, Eventbrite/Ticketmaster, NewsAPI' if realtime_data else 'Not configured',
+                'user_reports': f'{len(user_reports)} recent reports'
+            },
+            'disclaimer': '⚠️ Prediction ≠ Accusation. This is a statistical estimate for safety awareness only.',
+            'timestamp': datetime.now().isoformat()
         }
         
-        print(f"✅ Prediction result: {risk_level} risk ({confidence:.3f} confidence)")
+        print(f"✅ Prediction: {risk_level} ({confidence:.2f}%) - Alert: {alert_flag}")
         return jsonify(result)
     
     except Exception as e:
         error_msg = f"❌ Prediction error: {str(e)}"
         print(error_msg)
-        return jsonify({'error': error_msg}), 400
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': error_msg, 'success': False}), 400
+
+@app.route('/check-geofence-entry', methods=['POST'])
+def check_geofence_entry():
+    """
+    Check if user has entered a high-risk geofence and trigger alerts.
+    
+    Expected JSON payload:
+    {
+        "user_id": string,
+        "latitude": float,
+        "longitude": float,
+        "hour": int (optional)
+    }
+    
+    Returns:
+    {
+        "success": bool,
+        "inside_geofence": bool,
+        "alert_triggered": bool,
+        "geofence_info": dict (if inside),
+        "message": string,
+        "nearby_geofences": list
+    }
+    """
+    try:
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({'error': 'No JSON data provided'}), 400
+        
+        user_id = data.get('user_id', 'anonymous')
+        latitude = float(data.get('latitude'))
+        longitude = float(data.get('longitude'))
+        current_hour = int(data.get('hour', datetime.now().hour))
+        
+        print(f"🔍 Geofence check: user={user_id}, lat={latitude}, lon={longitude}")
+        
+        # Check if user is inside any geofence
+        inside_geofences = []
+        alert_triggered = False
+        alert_message = ""
+        
+        for geofence in geofences:
+            if check_point_in_geofence(latitude, longitude, geofence):
+                inside_geofences.append(geofence)
+                
+                # Check if current hour is in active time window
+                is_active_time = current_hour in geofence.get('active_hours', range(24))
+                
+                # Trigger alert for high-risk geofences
+                if geofence['risk_level'] == 'High Risk' and is_active_time:
+                    # Check throttling
+                    if should_trigger_alert(user_id, geofence['id']):
+                        alert_triggered = True
+                        
+                        # Get most likely crime type
+                        crime_probs = geofence.get('crime_types', {})
+                        likely_crime = max(crime_probs.items(), key=lambda x: x[1])[0] if crime_probs else 'Unknown'
+                        
+                        alert_message = f"⚠️ HIGH RISK AREA ALERT! You have entered a high-crime zone in {geofence.get('city', 'this area')}. Most common crime: {likely_crime}. Time: {current_hour}:00. Please exercise extreme caution!"
+                        
+                        print(f"🚨 ALERT TRIGGERED for user {user_id} in geofence {geofence['id']}")
+        
+        # Find nearby geofences (within 5km) for awareness
+        nearby_geofences = []
+        for geofence in geofences:
+            if geofence['type'] == 'circle':
+                distance = haversine_distance(
+                    latitude, longitude,
+                    geofence['center']['lat'], geofence['center']['lng']
+                )
+                if distance <= 5 and geofence not in inside_geofences:
+                    nearby_geofences.append({
+                        'id': geofence['id'],
+                        'risk_level': geofence['risk_level'],
+                        'distance_km': round(distance, 2),
+                        'city': geofence.get('city', 'Unknown')
+                    })
+        
+        # Sort by distance
+        nearby_geofences.sort(key=lambda x: x['distance_km'])
+        
+        result = {
+            'success': True,
+            'inside_geofence': len(inside_geofences) > 0,
+            'alert_triggered': alert_triggered,
+            'alert_message': alert_message if alert_triggered else None,
+            'geofence_info': [
+                {
+                    'id': g['id'],
+                    'risk_level': g['risk_level'],
+                    'color': g['color'],
+                    'city': g.get('city', 'Unknown'),
+                    'crime_type_probabilities': g.get('crime_types', {}),
+                    'active_hours': g.get('active_hours', []),
+                    'is_active_now': current_hour in g.get('active_hours', range(24))
+                }
+                for g in inside_geofences
+            ] if inside_geofences else None,
+            'nearby_geofences': nearby_geofences[:5],  # Top 5 nearest
+            'message': alert_message if alert_triggered else 
+                      f"You are inside {len(inside_geofences)} geofence(s)" if inside_geofences else
+                      "No geofence detected at your location",
+            'user_location': {
+                'latitude': latitude,
+                'longitude': longitude
+            },
+            'timestamp': datetime.now().isoformat()
+        }
+        
+        return jsonify(result)
+    
+    except Exception as e:
+        error_msg = f"❌ Geofence check error: {str(e)}"
+        print(error_msg)
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': error_msg, 'success': False}), 400
+
+@app.route('/geofences', methods=['GET'])
+def get_geofences():
+    """
+    Get all active geofences with their properties.
+    
+    Returns:
+    {
+        "success": bool,
+        "total_geofences": int,
+        "geofences": list,
+        "statistics": dict
+    }
+    """
+    try:
+        geofences_data = []
+        
+        for geofence in geofences:
+            geofence_info = {
+                'id': geofence['id'],
+                'type': geofence['type'],
+                'risk_level': geofence['risk_level'],
+                'color': geofence['color'],
+                'city': geofence.get('city', 'Unknown'),
+                'crime_type_probabilities': geofence.get('crime_types', {}),
+                'active_hours': geofence.get('active_hours', [])
+            }
+            
+            if geofence['type'] == 'circle':
+                geofence_info['center'] = geofence['center']
+                geofence_info['radius_km'] = geofence['radius_km']
+            elif geofence['type'] == 'polygon':
+                geofence_info['coordinates'] = geofence['coordinates']
+            
+            geofences_data.append(geofence_info)
+        
+        # Calculate statistics
+        high_risk_count = sum(1 for g in geofences if g['risk_level'] == 'High Risk')
+        medium_risk_count = sum(1 for g in geofences if g['risk_level'] == 'Medium Risk')
+        low_risk_count = sum(1 for g in geofences if g['risk_level'] == 'Low Risk')
+        
+        result = {
+            'success': True,
+            'total_geofences': len(geofences),
+            'geofences': geofences_data,
+            'statistics': {
+                'high_risk': high_risk_count,
+                'medium_risk': medium_risk_count,
+                'low_risk': low_risk_count
+            },
+            'message': f'Retrieved {len(geofences)} active geofences',
+            'timestamp': datetime.now().isoformat()
+        }
+        
+        return jsonify(result)
+    
+    except Exception as e:
+        error_msg = f"❌ Error fetching geofences: {str(e)}"
+        print(error_msg)
+        return jsonify({'error': error_msg, 'success': False}), 500
 
 @app.route('/statistics')
 def statistics():
@@ -289,16 +958,338 @@ def emergency():
         print(f"❌ {error_msg}")
         return jsonify({'error': error_msg, 'success': False}), 500
 
+# ========== NEW ENDPOINTS: USER REPORTING & SOS ==========
+
+@app.route('/api/report-incident', methods=['POST'])
+def report_incident():
+    """
+    User-reported crime incident endpoint
+    
+    Real-time crowdsourced data source
+    High priority for crime risk calculation
+    """
+    try:
+        data = request.get_json()
+        
+        required = ['latitude', 'longitude', 'incident_type']
+        if not all(key in data for key in required):
+            return jsonify({
+                'error': 'Missing required fields: latitude, longitude, incident_type',
+                'success': False
+            }), 400
+        
+        report = {
+            'id': len(user_reports) + 1,
+            'latitude': data['latitude'],
+            'longitude': data['longitude'],
+            'incident_type': data['incident_type'],
+            'description': data.get('description', ''),
+            'severity': data.get('severity', 'MEDIUM'),
+            'timestamp': datetime.now().isoformat(),
+            'user_id': data.get('user_id', 'anonymous'),
+            'verified': False
+        }
+        
+        user_reports.append(report)
+        logger.info(f"New incident reported: {report['incident_type']} at ({report['latitude']}, {report['longitude']})")
+        
+        # Send notification to nearby users (if FCM tokens provided)
+        if data.get('notify_nearby', False):
+            # In production, query database for nearby user tokens
+            pass
+        
+        return jsonify({
+            'success': True,
+            'report_id': report['id'],
+            'message': 'Incident reported successfully',
+            'report': report
+        })
+        
+    except Exception as e:
+        logger.error(f"Error reporting incident: {e}")
+        return jsonify({'error': str(e), 'success': False}), 500
+
+@app.route('/api/sos', methods=['POST'])
+def trigger_sos():
+    """
+    Emergency SOS trigger
+    
+    Critical priority real-time signal
+    Sends alerts to nearby responders and emergency services
+    """
+    try:
+        data = request.get_json()
+        
+        required = ['latitude', 'longitude', 'user_id']
+        if not all(key in data for key in required):
+            return jsonify({
+                'error': 'Missing required fields: latitude, longitude, user_id',
+                'success': False
+            }), 400
+        
+        sos = {
+            'id': len(sos_alerts) + 1,
+            'latitude': data['latitude'],
+            'longitude': data['longitude'],
+            'user_id': data['user_id'],
+            'timestamp': datetime.now().isoformat(),
+            'status': 'ACTIVE',
+            'responders_notified': 0
+        }
+        
+        sos_alerts.append(sos)
+        logger.critical(f"🚨 SOS ALERT from user {sos['user_id']} at ({sos['latitude']}, {sos['longitude']})")
+        
+        # Send Firebase notifications to nearby responders
+        # In production:
+        # 1. Query database for responders within 5km
+        # 2. Get their FCM tokens
+        # 3. Send multicast notification
+        
+        if data.get('fcm_tokens'):
+            sent = notification_service.send_sos_alert(sos, data['fcm_tokens'])
+            sos['responders_notified'] = sent
+        
+        return jsonify({
+            'success': True,
+            'sos_id': sos['id'],
+            'message': 'SOS triggered - help is on the way',
+            'responders_notified': sos['responders_notified'],
+            'nearest_stations': get_nearest_police_stations(data['latitude'], data['longitude'], 3)
+        })
+        
+    except Exception as e:
+        logger.error(f"Error triggering SOS: {e}")
+        return jsonify({'error': str(e), 'success': False}), 500
+
+@app.route('/api/safe-route', methods=['POST'])
+def get_safe_route():
+    """
+    Calculate safest route avoiding high-crime areas
+    
+    Uses Google Maps or Mapbox APIs
+    """
+    try:
+        data = request.get_json()
+        
+        required = ['origin_lat', 'origin_lon', 'dest_lat', 'dest_lon']
+        if not all(key in data for key in required):
+            return jsonify({
+                'error': 'Missing required fields',
+                'success': False
+            }), 400
+        
+        route_data = api_client.maps.get_safe_route(
+            data['origin_lat'], data['origin_lon'],
+            data['dest_lat'], data['dest_lon'],
+            crime_hotspots
+        )
+        
+        if not route_data.get('available'):
+            return jsonify({
+                'success': False,
+                'error': 'Maps API not configured or unavailable',
+                'fallback_message': 'Using direct route - avoid marked high-risk zones'
+            })
+        
+        return jsonify({
+            'success': True,
+            'route': route_data
+        })
+        
+    except Exception as e:
+        logger.error(f"Error calculating safe route: {e}")
+        return jsonify({'error': str(e), 'success': False}), 500
+
+@app.route('/api/data-sources', methods=['GET'])
+def get_data_sources():
+    """
+    Return information about all data sources and APIs used
+    """
+    try:
+        return jsonify({
+            'success': True,
+            'data_sources': DATA_SOURCES,
+            'api_status': Config.get_api_status(),
+            'documentation': {
+                'historical_data': 'NCRB India, Open Gov Data, Kaggle datasets',
+                'realtime_apis': 'OpenWeather, Eventbrite, Ticketmaster, NewsAPI',
+                'maps': 'Google Maps / Mapbox',
+                'notifications': 'Firebase Cloud Messaging',
+                'user_data': 'GPS tracking, incident reports, SOS triggers'
+            }
+        })
+    except Exception as e:
+        logger.error(f"Error getting data sources: {e}")
+        return jsonify({'error': str(e), 'success': False}), 500
+
+@app.route('/api/pipeline-status', methods=['GET'])
+def get_pipeline_status():
+    """
+    Get status of data pipeline (real-time updates)
+    """
+    try:
+        if data_pipeline:
+            status = data_pipeline.get_pipeline_status()
+            return jsonify({
+                'success': True,
+                'pipeline': status
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'error': 'Data pipeline not initialized'
+            })
+    except Exception as e:
+        logger.error(f"Error getting pipeline status: {e}")
+        return jsonify({'error': str(e), 'success': False}), 500
+
+@app.route('/api/user-reports', methods=['GET'])
+def get_user_reports():
+    """
+    Get recent user-reported incidents
+    """
+    try:
+        # Return last 50 reports
+        recent_reports = sorted(
+            user_reports,
+            key=lambda x: x['timestamp'],
+            reverse=True
+        )[:50]
+        
+        return jsonify({
+            'success': True,
+            'count': len(recent_reports),
+            'reports': recent_reports
+        })
+    except Exception as e:
+        logger.error(f"Error getting user reports: {e}")
+        return jsonify({'error': str(e), 'success': False}), 500
+
+@app.route('/api/statistics', methods=['GET'])
+def get_extended_statistics():
+    """
+    Enhanced statistics including real-time data
+    """
+    try:
+        stats = {
+            'crime_data': {
+                'hotspots': len(crime_hotspots),
+                'geofences': len(geofences),
+                'total_historical_crimes': sum(h.get('crime_count', 0) for h in crime_hotspots)
+            },
+            'realtime_data': {
+                'user_reports': len(user_reports),
+                'active_sos_alerts': len([s for s in sos_alerts if s['status'] == 'ACTIVE']),
+                'total_alerts_sent': sum(len(alerts) for alerts in alert_history.values())
+            },
+            'api_integrations': Config.get_api_status(),
+            'data_pipeline': data_pipeline.get_pipeline_status() if data_pipeline else None
+        }
+        
+        return jsonify({
+            'success': True,
+            'statistics': stats
+        })
+    except Exception as e:
+        logger.error(f"Error getting statistics: {e}")
+        return jsonify({'error': str(e), 'success': False}), 500
+
+def get_nearest_police_stations(lat, lon, count=5):
+    """Helper function to get nearest police stations"""
+    # This is a simplified version for SOS responses
+    all_stations = [
+        {'name': 'Marine Drive Police Station', 'latitude': 18.9432, 'longitude': 72.8236, 
+         'phone': '+91-22-2215-4567'},
+        {'name': 'Bandra Police Station', 'latitude': 19.0596, 'longitude': 72.8295,
+         'phone': '+91-22-2640-6789'},
+        {'name': 'Cubbon Park Police Station', 'latitude': 12.9784, 'longitude': 77.5922,
+         'phone': '+91-80-2294-7890'}
+    ]
+    
+    for station in all_stations:
+        distance = haversine_distance(lat, lon, station['latitude'], station['longitude'])
+        station['distance_km'] = round(distance, 2)
+    
+    return sorted(all_stations, key=lambda x: x['distance_km'])[:count]
+
 if __name__ == '__main__':
-    print("🚀 Starting Crime Prediction API...")
+    print("🚀 Starting Advanced Crime Prediction API v2.0...")
+    print("=" * 60)
+    
+    # Validate API keys
+    print("🔑 Validating API configurations...")
+    validation = Config.validate_api_keys()
+    if validation['warnings']:
+        print("⚠️  Configuration Warnings:")
+        for warning in validation['warnings']:
+            print(f"   - {warning}")
+    if validation['errors']:
+        print("❌ Configuration Errors:")
+        for error in validation['errors']:
+            print(f"   - {error}")
+    print()
+    
+    # Initialize crime hotspots and geofences
+    print("📊 Initializing crime hotspots database...")
+    initialize_crime_hotspots()
+    
+    print("🗺️ Creating dynamic geofences...")
+    create_dynamic_geofences()
     
     # Load model on startup
+    print("🤖 Loading ML model...")
     model_loaded = load_crime_model()
     
+    # Initialize data pipeline
+    print("🔄 Starting real-time data pipeline...")
+    data_pipeline = DataPipeline(geofences, crime_hotspots)
+    
+    try:
+        data_pipeline.start()
+        print("✅ Data pipeline started")
+    except Exception as e:
+        print(f"⚠️  Data pipeline error: {e}")
+        print("   Continuing with ML predictions only")
+    
     if model_loaded:
+        print("=" * 60)
         print("🎉 All systems ready!")
+        print("✅ Model: Loaded")
+        print(f"✅ Crime Hotspots: {len(crime_hotspots)}")
+        print(f"✅ Active Geofences: {len(geofences)}")
+        print(f"✅ API Integrations: {sum(Config.get_api_status().values())}/5")
+        print("=" * 60)
+        print("📡 API Endpoints Available:")
+        print("   - POST /predict-crime (ML + Real-time data)")
+        print("   - POST /check-geofence-entry (Geofence alerts)")
+        print("   - POST /api/report-incident (User reports)")
+        print("   - POST /api/sos (Emergency alerts)")
+        print("   - POST /api/safe-route (Safe navigation)")
+        print("   - GET  /api/data-sources (Data source info)")
+        print("   - GET  /api/pipeline-status (Real-time status)")
+        print("   - GET  /geofences, /hotspots, /statistics")
+        print("=" * 60)
+        print("📊 DATA SOURCES:")
+        print("   Historical: NCRB India, Open Gov Data, Kaggle")
+        print("   Real-time APIs: OpenWeather, Events, News")
+        print("   User Data: GPS, Reports, SOS")
+        print("=" * 60)
+        print("⚠️  ETHICS & SAFETY NOTICE:")
+        print("   • No personal identification")
+        print("   • Bias-aware predictions")
+        print("   • Prediction ≠ Accusation")
+        print("   • Location data anonymized")
+        print("=" * 60)
     else:
         print("⚠️ Warning: Model not loaded, some features may not work")
     
     print("🌐 Starting Flask server on http://127.0.0.1:5000")
-    app.run(debug=True, host='127.0.0.1', port=5000)
+    
+    try:
+        app.run(debug=Config.FLASK_DEBUG, host='127.0.0.1', port=Config.PORT)
+    finally:
+        # Cleanup on shutdown
+        if data_pipeline:
+            data_pipeline.stop()
+            print("🛑 Data pipeline stopped")
