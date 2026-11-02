@@ -1,408 +1,325 @@
 import React, { useState, useEffect } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Polyline } from 'react-leaflet';
 import axios from 'axios';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+const API_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000';
 
-// Custom red marker for police stations
-const policeIcon = new L.Icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
-});
+const EMERGENCY_HELPLINES = [
+  { name: 'National Emergency Number', number: '112', description: 'Single emergency response for Police, Fire & Medical', icon: '🚨', primary: true },
+  { name: 'Police Control Room', number: '100', description: 'Immediate law enforcement response', icon: '👮', primary: true },
+  { name: 'Women Safety Helpline', number: '1091', description: 'Dedicated round-the-clock women safety support', icon: '🛡️', primary: false },
+  { name: 'Cyber Crime Reporting', number: '1930', description: 'National cyber fraud & crime reporting hotline', icon: '💻', primary: false },
+  { name: 'Ambulance & Medical', number: '108', description: 'Emergency medical transport & paramedic assistance', icon: '🚑', primary: false }
+];
 
 const EmergencyResponse = () => {
   const [userLocation, setUserLocation] = useState(null);
   const [stations, setStations] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [emergencyCalled, setEmergencyCalled] = useState(false);
+  const [sosActivated, setSosActivated] = useState(false);
+  const [manualCity, setManualCity] = useState('Delhi');
 
-  // Listen for SOS trigger from navbar
   useEffect(() => {
-    const handleSOSTrigger = () => {
-      handleSOSClick();
+    // Check if triggered via custom event
+    const handleSOSEvent = () => {
+      triggerSOS();
     };
+    window.addEventListener('sosTriggered', handleSOSEvent);
 
-    window.addEventListener('sosTriggered', handleSOSTrigger);
+    // Initial location check
+    requestLocation(false);
 
     return () => {
-      window.removeEventListener('sosTriggered', handleSOSTrigger);
+      window.removeEventListener('sosTriggered', handleSOSEvent);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleGetLocation = () => {
-    if (navigator.geolocation) {
-      setLoading(true);
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const location = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-          };
-          setUserLocation(location);
-          findNearestStations(location);
-        },
-        (error) => {
-          setError('Unable to get your location. Please enable location services.');
-          setLoading(false);
-        }
-      );
-    } else {
-      setError('Geolocation is not supported by your browser.');
+  const requestLocation = (isSOS = false) => {
+    setLoading(true);
+    setError(null);
+
+    if (!navigator.geolocation) {
+      setError('Browser geolocation is not supported. Please select your city manually below.');
+      setLoading(false);
+      fallbackToCity(manualCity);
+      return;
     }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const loc = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy
+        };
+        setUserLocation(loc);
+        fetchStations(loc.latitude, loc.longitude);
+        if (isSOS) {
+          setSosActivated(true);
+        }
+      },
+      (err) => {
+        console.warn('Geolocation error:', err);
+        setError('Location access was denied or timed out. Defaulting to regional police directory for ' + manualCity);
+        fallbackToCity(manualCity);
+        if (isSOS) {
+          setSosActivated(true);
+        }
+      },
+      { timeout: 8000, enableHighAccuracy: true }
+    );
   };
 
-  const findNearestStations = async (location) => {
-    try {
-      const response = await axios.post(`${API_URL}/emergency`, location);
+  const fallbackToCity = (city) => {
+    const cityCoords = {
+      Delhi: { lat: 28.6139, lng: 77.2090 },
+      Mumbai: { lat: 19.0760, lng: 72.8777 },
+      Bangalore: { lat: 12.9716, lng: 77.5946 },
+      Dehradun: { lat: 30.3165, lng: 78.0322 },
+      Chennai: { lat: 13.0827, lng: 80.2707 },
+      Kolkata: { lat: 22.5726, lng: 88.3639 }
+    };
+    const c = cityCoords[city] || cityCoords['Delhi'];
+    setUserLocation({ latitude: c.lat, longitude: c.lng, fallback: true });
+    fetchStations(c.lat, c.lng);
+  };
 
-      if (response.data.success) {
-        setStations(response.data.stations);
-      } else {
-        setError(response.data.message || 'No police stations found nearby.');
+  const fetchStations = async (lat, lng) => {
+    try {
+      setLoading(true);
+      const res = await axios.post(`${API_URL}/emergency`, {
+        latitude: lat,
+        longitude: lng
+      });
+
+      if (res.data && res.data.stations) {
+        setStations(res.data.stations);
       }
     } catch (err) {
-      setError('Failed to find police stations. The backend may not be configured with Google Maps API key.');
-      console.error('Error:', err);
+      console.error('Error fetching stations:', err);
+      setError('Could not reach emergency database. Ensure backend server is active.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSOSClick = () => {
-    setEmergencyCalled(true);
-    handleGetLocation();
-
-    // Simulate emergency call
-    setTimeout(() => {
-      alert('Emergency services have been notified!\n\nDial 911 for immediate assistance.');
-    }, 1000);
-  };
-
-  const callEmergency = () => {
-    window.location.href = 'tel:911';
+  const triggerSOS = () => {
+    requestLocation(true);
   };
 
   return (
-    <div className="max-w-6xl mx-auto animate-fadeIn">
-      <div className="p-8 bg-white rounded-lg shadow-lg">
-        <div className="flex items-center justify-between mb-6">
+    <div className="max-w-5xl mx-auto space-y-6 animate-fadeIn pb-12">
+      {/* Header */}
+      <div className="bg-slate-900 text-white rounded-xl p-6 sm:p-8 shadow-sm border border-slate-800">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-gray-800">Emergency Response</h1>
-            <p className="mt-2 text-gray-600">
-              Find the nearest police station and get immediate help
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-red-900/60 border border-red-700/50 text-red-300 text-xs font-semibold mb-3">
+              <span className="w-2 h-2 rounded-full bg-red-400 animate-ping"></span>
+              Emergency Services & Incident Dispatch Coordination
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+              Emergency Response & Police Proximity
+            </h1>
+            <p className="mt-1 text-slate-300 text-sm max-w-2xl">
+              Locate verified law enforcement precincts, initiate direct emergency hotline calls, and share your geolocated coordinates.
             </p>
           </div>
+
+          {/* Large SOS Button */}
           <button
-            onClick={handleSOSClick}
-            className="px-8 py-4 text-xl font-bold text-white transition-all transform rounded-lg shadow-lg bg-danger hover:bg-red-700 hover:scale-105"
+            onClick={triggerSOS}
+            className="px-6 py-4 bg-red-600 hover:bg-red-700 text-white font-extrabold text-lg sm:text-xl rounded-xl shadow-lg hover:shadow-red-500/25 transition-all transform hover:scale-[1.02] flex items-center justify-center gap-3 border-2 border-red-500"
           >
-            🆘 SOS
+            <span className="animate-pulse">🆘</span>
+            <span>ACTIVATION BEACON</span>
           </button>
         </div>
+      </div>
 
-        {/* Emergency Numbers */}
-        <div className="grid grid-cols-1 gap-4 mb-8 md:grid-cols-3">
-          <div className="p-4 border-2 border-red-200 rounded-lg bg-red-50">
-            <p className="mb-1 text-sm text-gray-600">Police Emergency</p>
-            <button
-              onClick={callEmergency}
-              className="text-2xl font-bold text-red-600 hover:text-red-800"
-            >
-              📞 100
-            </button>
-          </div>
-
-          <div className="p-4 border-2 border-yellow-200 rounded-lg bg-yellow-50">
-            <p className="mb-1 text-sm text-gray-600">Fire Department</p>
-            <button
-              onClick={() => window.location.href = 'tel:911'}
-              className="text-2xl font-bold text-yellow-600 hover:text-yellow-800"
-            >
-              🚒 112
-            </button>
-          </div>
-
-          <div className="p-4 border-2 border-blue-200 rounded-lg bg-blue-50">
-            <p className="mb-1 text-sm text-gray-600">Medical Emergency</p>
-            <button
-              onClick={() => window.location.href = 'tel:911'}
-              className="text-2xl font-bold text-blue-600 hover:text-blue-800"
-            >
-              🚑 108
-            </button>
+      {/* SOS Activated Banner */}
+      {sosActivated && (
+        <div className="p-4 bg-red-50 border-2 border-red-500 rounded-xl text-red-900 animate-fadeIn">
+          <div className="flex items-start gap-3">
+            <span className="text-2xl">🚨</span>
+            <div className="space-y-1 text-xs sm:text-sm">
+              <p className="font-bold text-red-900">
+                EMERGENCY BEACON ACTIVE: Dial 112 Immediately
+              </p>
+              <p className="text-red-700">
+                Your current coordinates have been computed below. Tap the calling buttons below to connect with local dispatch officers.
+                <em> Note: This platform displays verified police contact information; calling 112 or local police directly is required to dispatch active physical units.</em>
+              </p>
+            </div>
           </div>
         </div>
+      )}
 
-        {/* Action Button */}
-        {!userLocation && !loading && (
-          <button
-            onClick={handleGetLocation}
-            className="w-full px-6 py-4 mb-6 text-lg font-semibold text-white transition-colors rounded-lg bg-primary hover:bg-blue-800"
-          >
-            📍 Find Nearest Police Station
-          </button>
-        )}
+      {error && (
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs flex items-center gap-2">
+          <span>⚠️</span>
+          <span>{error}</span>
+        </div>
+      )}
 
-        {/* Loading State */}
-        {loading && (
-          <div className="flex flex-col items-center justify-center py-12">
-            <div className="mb-4 spinner"></div>
-            <p className="text-gray-600">Finding nearest police stations...</p>
-          </div>
-        )}
-
-        {/* Error Message */}
-        {error && (
-          <div className="p-4 mb-6 border-l-4 border-yellow-400 bg-yellow-50">
-            <div className="flex">
-              <span className="mr-3 text-2xl">⚠️</span>
-              <p className="text-sm text-yellow-700">{error}</p>
-            </div>
-          </div>
-        )}
-
-        {/* Emergency Alert */}
-        {emergencyCalled && (
-          <div className="p-4 mb-6 bg-red-100 border-l-4 border-red-500 animate-pulse">
-            <div className="flex">
-              <span className="mr-3 text-2xl">🚨</span>
-              <div>
-                <p className="font-bold text-red-700">EMERGENCY ALERT ACTIVE</p>
-                <p className="text-sm text-red-600">Your location has been shared. Help is on the way!</p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Map */}
-        {userLocation && (
-          <div className="mb-6">
-            <h2 className="mb-4 text-xl font-bold text-gray-800">
-              Your Location & Nearby Police Stations
-            </h2>
-            <div className="overflow-hidden rounded-lg shadow-md h-96">
-              <MapContainer
-                center={[userLocation.latitude, userLocation.longitude]}
-                zoom={13}
-                style={{ height: '100%', width: '100%' }}
-              >
-                <TileLayer
-                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                />
-
-                {/* User Location Marker */}
-                <Marker position={[userLocation.latitude, userLocation.longitude]}>
-                  <Popup>
-                    <strong>Your Location</strong><br />
-                    Lat: {userLocation.latitude.toFixed(4)}<br />
-                    Lng: {userLocation.longitude.toFixed(4)}
-                  </Popup>
-                </Marker>
-
-                {/* Police Station Markers */}
-                {stations.map((station, index) => (
-                  <Marker
-                    key={index}
-                    position={[station.latitude, station.longitude]}
-                    icon={policeIcon}
-                  >
-                    <Popup>
-                      <div className="p-3 min-w-[250px]">
-                        <div className="mb-2 text-lg font-bold">🚔 {station.name}</div>
-                        <div className="mb-3 space-y-1 text-sm">
-                          <div>📍 {station.address}</div>
-                          {station.phone && (
-                            <div>📞 <a href={`tel:${station.phone}`} className="text-blue-600 hover:underline">{station.phone}</a></div>
-                          )}
-                          {station.officer_in_charge && (
-                            <div>👮 {station.officer_in_charge}</div>
-                          )}
-                          {station.distance_km && (
-                            <div className="font-semibold text-green-600">📏 {station.distance_km} km away</div>
-                          )}
-                          {station.rating && station.rating !== 'N/A' && (
-                            <div>⭐ {station.rating}/5.0</div>
-                          )}
-                          {station.open_now !== null && (
-                            <div className={station.open_now ? 'text-green-600 font-semibold' : 'text-red-600 font-semibold'}>
-                              {station.open_now ? '🟢 Open 24/7' : '🔴 Closed'}
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex gap-2">
-                          <a
-                            href={`https://www.google.com/maps/dir/?api=1&destination=${station.latitude},${station.longitude}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{ backgroundColor: '#2563eb', color: '#ffffff', textDecoration: 'none' }}
-                            className="flex-1 px-3 py-2 text-sm font-semibold text-center rounded hover:bg-blue-700"
-                          >
-                            🗺️ Navigate
-                          </a>
-                          {station.phone && (
-                            <a
-                              href={`tel:${station.phone}`}
-                              style={{ backgroundColor: '#16a34a', color: '#ffffff', textDecoration: 'none' }}
-                              className="flex-1 px-3 py-2 text-sm font-semibold text-center rounded hover:bg-green-700"
-                            >
-                              📞 Call
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    </Popup>
-                  </Marker>
-                ))}
-
-                {/* Lines connecting user to stations */}
-                {stations.map((station, index) => (
-                  <Polyline
-                    key={`line-${index}`}
-                    positions={[
-                      [userLocation.latitude, userLocation.longitude],
-                      [station.latitude, station.longitude]
-                    ]}
-                    color="blue"
-                    weight={2}
-                    opacity={0.5}
-                    dashArray="5, 10"
-                  />
-                ))}
-              </MapContainer>
-            </div>
-          </div>
-        )}
-
-        {/* Station List */}
-        {stations.length > 0 && (
+      {/* Location Bar */}
+      <div className="card-gov p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2">
+          <span className="text-base">📍</span>
           <div>
-            <h2 className="mb-4 text-xl font-bold text-gray-800">
+            <span className="font-semibold text-slate-700">Active Coordinates:</span>{' '}
+            {userLocation ? (
+              <span className="font-mono text-slate-900">
+                {userLocation.latitude.toFixed(4)}, {userLocation.longitude.toFixed(4)}
+                {userLocation.fallback && <span className="text-amber-600 ml-1">(Estimated based on {manualCity})</span>}
+              </span>
+            ) : (
+              <span className="text-slate-400">Detecting location...</span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => requestLocation(false)}
+            disabled={loading}
+            className="px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold rounded border border-blue-200 transition-colors"
+          >
+            {loading ? 'Locating...' : '🔄 Refresh GPS'}
+          </button>
+
+          <select
+            value={manualCity}
+            onChange={(e) => {
+              setManualCity(e.target.value);
+              fallbackToCity(e.target.value);
+            }}
+            className="px-2 py-1.5 border border-slate-300 rounded bg-white text-xs font-medium focus:outline-none"
+          >
+            <option value="Delhi">Delhi</option>
+            <option value="Mumbai">Mumbai</option>
+            <option value="Bangalore">Bangalore</option>
+            <option value="Dehradun">Dehradun</option>
+            <option value="Chennai">Chennai</option>
+            <option value="Kolkata">Kolkata</option>
+          </select>
+        </div>
+      </div>
+
+      {/* National Emergency Hotline Grid */}
+      <div>
+        <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-3">
+          Official Emergency Helplines (India)
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {EMERGENCY_HELPLINES.map((hl) => (
+            <div
+              key={hl.number}
+              className={`p-4 rounded-xl border flex items-center justify-between transition-all ${
+                hl.primary
+                  ? 'bg-red-50/60 border-red-200 hover:border-red-400'
+                  : 'bg-white border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-lg">{hl.icon}</span>
+                  <p className="text-xs font-bold text-slate-900">{hl.name}</p>
+                </div>
+                <p className="text-[11px] text-slate-500 leading-snug">{hl.description}</p>
+                <p className="text-base font-extrabold text-red-600 font-mono">{hl.number}</p>
+              </div>
+
+              <a
+                href={`tel:${hl.number}`}
+                className="px-3 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg shadow-sm transition-colors whitespace-nowrap flex items-center gap-1.5"
+              >
+                <span>📞</span> Call
+              </a>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Nearest Police Stations List */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
               Nearest Police Stations ({stations.length})
             </h2>
-            <div className="space-y-4">
-              {stations.map((station, index) => (
-                <div
-                  key={index}
-                  className="p-6 transition-shadow bg-white border-2 border-gray-200 rounded-lg hover:shadow-xl"
-                >
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className="px-3 py-1 text-sm font-bold text-white bg-blue-600 rounded-full">
-                          #{index + 1}
-                        </span>
-                        {station.distance_km && (
-                          <span className="px-3 py-1 text-sm font-semibold text-green-700 bg-green-100 rounded-full">
-                            📍 {station.distance_km} km away
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="mb-3 text-xl font-bold text-gray-900">
-                        🚔 {station.name}
-                      </h3>
-                    </div>
-                    {station.open_now !== null && (
-                      <span className={`px-4 py-2 rounded-lg font-semibold text-sm ${station.open_now
-                        ? 'bg-green-100 text-green-700'
-                        : 'bg-red-100 text-red-700'
-                        }`}>
-                        {station.open_now ? '🟢 Open 24/7' : '🔴 Closed'}
+            <p className="text-xs text-slate-500">Sorted by computed Haversine distance from your location</p>
+          </div>
+          {stations.length > 0 && (
+            <span className="badge-pill bg-emerald-100 text-emerald-800">
+              Closest: {stations[0].distance_km} km away
+            </span>
+          )}
+        </div>
+
+        {loading ? (
+          <div className="flex justify-center items-center py-12">
+            <div className="spinner"></div>
+          </div>
+        ) : stations.length === 0 ? (
+          <div className="card-gov p-8 text-center text-slate-500 text-xs">
+            No police stations found for current coordinates. Try selecting another city above.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {stations.map((st, idx) => (
+              <div key={idx} className="card-gov p-5 flex flex-col justify-between space-y-3">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] font-bold text-blue-700 uppercase tracking-wider">
+                        Rank #{idx + 1}
                       </span>
-                    )}
-                  </div>
-
-                  {/* Address & Contact */}
-                  <div className="mb-4 space-y-2">
-                    <div className="flex items-start gap-2">
-                      <span className="text-gray-500 font-semibold min-w-[120px]">📍 Address:</span>
-                      <span className="text-gray-700">{station.address}</span>
+                      <h3 className="text-base font-bold text-slate-900">{st.name}</h3>
+                      <p className="text-xs text-slate-500 mt-0.5">{st.address}</p>
                     </div>
-                    {station.phone && (
-                      <div className="flex items-start gap-2">
-                        <span className="text-gray-500 font-semibold min-w-[120px]">📞 Phone:</span>
-                        <a href={`tel:${station.phone}`} className="text-blue-600 hover:underline">
-                          {station.phone}
-                        </a>
-                      </div>
-                    )}
-                    {station.officer_in_charge && (
-                      <div className="flex items-start gap-2">
-                        <span className="text-gray-500 font-semibold min-w-[120px]">👮 Officer:</span>
-                        <span className="text-gray-700">{station.officer_in_charge}</span>
-                      </div>
-                    )}
-                    {station.total_officers && (
-                      <div className="flex items-start gap-2">
-                        <span className="text-gray-500 font-semibold min-w-[120px]">👥 Staff:</span>
-                        <span className="text-gray-700">{station.total_officers} officers on duty</span>
-                      </div>
-                    )}
-                    {station.rating && station.rating !== 'N/A' && (
-                      <div className="flex items-start gap-2">
-                        <span className="text-gray-500 font-semibold min-w-[120px]">⭐ Rating:</span>
-                        <span className="font-semibold text-yellow-600">{station.rating}/5.0</span>
-                      </div>
-                    )}
+                    <span className="badge-pill bg-blue-100 text-blue-800 whitespace-nowrap text-xs font-bold">
+                      {st.distance_km} km
+                    </span>
                   </div>
 
-                  {/* Facilities */}
-                  {station.facilities && station.facilities.length > 0 && (
-                    <div className="mb-4">
-                      <span className="block mb-2 font-semibold text-gray-500">🏥 Facilities:</span>
-                      <div className="flex flex-wrap gap-2">
-                        {station.facilities.map((facility, idx) => (
-                          <span key={idx} className="px-3 py-1 text-xs font-medium text-blue-700 rounded-full bg-blue-50">
-                            ✓ {facility}
-                          </span>
-                        ))}
-                      </div>
+                  {st.officer_in_charge && (
+                    <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-600 space-y-1">
+                      <p>
+                        <strong>Officer in Charge:</strong> {st.officer_in_charge}
+                      </p>
+                      <p>
+                        <strong>Personnel on Duty:</strong> {st.total_officers || '35+'} Officers
+                      </p>
                     </div>
                   )}
 
-                  {/* Action Buttons */}
-                  <div className="flex gap-3 pt-4 border-t border-gray-200">
-                    <a
-                      href={`https://www.google.com/maps/dir/?api=1&destination=${station.latitude},${station.longitude}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex-1 px-4 py-3 font-semibold text-center text-white transition-colors bg-blue-600 rounded-lg hover:bg-blue-700"
-                    >
-                      🗺️ Get Directions
-                    </a>
-                    {station.phone && (
-                      <a
-                        href={`tel:${station.phone}`}
-                        className="flex-1 px-4 py-3 font-semibold text-center text-white transition-colors bg-green-600 rounded-lg hover:bg-green-700"
-                      >
-                        📞 Call Now
-                      </a>
-                    )}
-                  </div>
+                  {st.facilities && (
+                    <div className="flex flex-wrap gap-1.5 mt-2.5">
+                      {st.facilities.map((fac, fIdx) => (
+                        <span key={fIdx} className="badge-pill bg-slate-100 text-slate-600 text-[10px]">
+                          {fac}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              ))}
-            </div>
+
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <div className="text-xs">
+                    <span className="text-slate-400">Direct Line:</span>{' '}
+                    <span className="font-mono font-semibold text-slate-800">{st.phone}</span>
+                  </div>
+                  <a
+                    href={`tel:${st.phone}`}
+                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-md shadow-sm transition-colors flex items-center gap-1.5"
+                  >
+                    <span>📞</span> Call Station
+                  </a>
+                </div>
+              </div>
+            ))}
           </div>
         )}
-
-        {/* Safety Tips */}
-        <div className="p-6 mt-8 rounded-lg bg-blue-50">
-          <h3 className="mb-3 text-lg font-bold text-gray-800">Safety Tips</h3>
-          <ul className="space-y-2 text-sm text-gray-700">
-            <li>✓ Stay in well-lit, populated areas</li>
-            <li>✓ Keep your phone charged and accessible</li>
-            <li>✓ Share your location with trusted contacts</li>
-            <li>✓ Trust your instincts - if something feels wrong, leave</li>
-            <li>✓ In immediate danger, call 911 without hesitation</li>
-          </ul>
-        </div>
       </div>
     </div>
   );

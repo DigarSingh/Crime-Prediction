@@ -250,11 +250,11 @@ class DataPipeline:
             news_impact = contextual_data['news'].get('impact_score', 0)
             
             # Normalize ML prediction to 0-70 scale (70% weight)
-            ml_score = base_ml_prediction * 70
+            ml_score = base_ml_prediction * 100.0 if base_ml_prediction <= 1.0 else base_ml_prediction
             
             # Add contextual impacts (30% weight)
             # Weather: -10 to +10 (adjust to 0-10 scale)
-            weather_score = (weather_impact + 10) / 2  # Now 0-10
+            weather_score = float(weather_impact) * 0.4
             
             # Events: 0 to +15 (adjust to 0-10 scale)
             event_score = min(10, event_impact * 0.67)
@@ -264,7 +264,7 @@ class DataPipeline:
             
             # Calculate final score (0-100)
             final_score = ml_score + weather_score + event_score + news_score
-            final_score = max(0, min(100, final_score))  # Clamp to 0-100
+            final_score = max(5.0, min(95.0, final_score))  # Clamp to 5-95
             
             # Determine risk level
             if final_score >= 70:

@@ -1,264 +1,188 @@
+"""
+Backend Integration & Unit Test Suite
+AI-Based Crime Prediction and Emergency Response System
+"""
 import sys
-# Configure UTF-8 output to prevent Windows charmap/cp1252 emoji encoding errors
-if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
-    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-if sys.stderr and hasattr(sys.stderr, 'reconfigure'):
-    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
-
-import requests
+import os
+import io
 import json
-from datetime import datetime
+import unittest
 
-# Test the Advanced Crime Prediction API
-def test_api():
-    base_url = "http://127.0.0.1:5000"
-    
-    print("🧪 Testing Advanced Crime Prediction API v2.0")
-    print("=" * 70)
-    
-    # Test 1: Basic API status
+if sys.platform == 'win32':
     try:
-        response = requests.get(f"{base_url}/")
-        if response.status_code == 200:
-            data = response.json()
-            print("✅ API is running successfully")
-            print(f"📋 Version: {data.get('version', 'N/A')}")
-            print(f"🔧 Status: {data.get('status', 'N/A')}")
-            print(f"⚠️  Disclaimer: {data.get('disclaimer', 'N/A')[:80]}...")
-        else:
-            print(f"❌ API status check failed: {response.status_code}")
-            return
-    except Exception as e:
-        print(f"❌ Cannot connect to API: {str(e)}")
-        print("💡 Make sure the Flask server is running (python simple_app.py)")
-        return
-    
-    # Test 2: Advanced crime prediction with full features (High risk)
-    print("\n" + "=" * 70)
-    print("🔍 Test 1: ADVANCED PREDICTION - High Risk Scenario")
-    print("   📍 Location: Delhi (28.7041, 77.1025)")
-    print("   🕐 Time: Saturday, 23:00 (11 PM), December")
-    print("   👥 Population Density: 10,000/km²")
-    print("   🎉 Event: Festival/Public Gathering")
-    
-    test_data_1 = {
-        "latitude": 28.7041,
-        "longitude": 77.1025,
-        "hour": 23,
-        "day_of_week": 5,  # Saturday
-        "month": 12,
-        "population_density": 10000,
-        "weather_condition": "clear",
-        "event_indicator": True
-    }
-    
-    try:
-        response = requests.post(f"{base_url}/predict-crime", json=test_data_1)
-        if response.status_code == 200:
-            result = response.json()
-            pred = result['prediction']
-            print(f"\n✅ Prediction successful!")
-            print(f"   🎯 Risk Level: {pred['risk_level']}")
-            print(f"   📊 Probability: {pred['probability']}%")
-            print(f"   🎨 Color Code: {pred['color']}")
-            print(f"   🚨 Alert Flag: {pred['alert']}")
-            
-            print(f"\n   📈 Crime Type Probabilities:")
-            for crime, prob in pred['crime_type_probabilities'].items():
-                print(f"      • {crime}: {prob*100:.1f}%")
-            
-            print(f"\n   🔬 Advanced Features:")
-            features = pred['features']
-            print(f"      • Crime Density: {features['crime_density_km2']}/km²")
-            print(f"      • Zone Risk Score: {features['zone_risk_score']}/100")
-            print(f"      • Distance to Hotspot: {features['distance_to_hotspot_km']} km")
-            print(f"      • Rolling Avg (7d): {features['rolling_avg_7d']}")
-            print(f"      • Rolling Avg (30d): {features['rolling_avg_30d']}")
-            
-            print(f"\n   💡 Recommendations:")
-            for rec in pred['recommendations']:
-                print(f"      {rec}")
-        else:
-            print(f"❌ Prediction failed: {response.status_code}")
-            print(f"   Error: {response.text}")
-    except Exception as e:
-        print(f"❌ Prediction error: {str(e)}")
-    
-    # Test 3: Low risk scenario
-    print("\n" + "=" * 70)
-    print("🔍 Test 2: ADVANCED PREDICTION - Low Risk Scenario")
-    print("   📍 Location: Dehradun (30.3165, 78.0322)")
-    print("   🕐 Time: Tuesday, 10:00 (10 AM), March")
-    print("   👥 Population Density: 3,000/km²")
-    
-    test_data_2 = {
-        "latitude": 30.3165,
-        "longitude": 78.0322,
-        "hour": 10,
-        "day_of_week": 1,  # Tuesday
-        "month": 3,
-        "population_density": 3000,
-        "weather_condition": "sunny",
-        "event_indicator": False
-    }
-    
-    try:
-        response = requests.post(f"{base_url}/predict-crime", json=test_data_2)
-        if response.status_code == 200:
-            result = response.json()
-            pred = result['prediction']
-            print(f"\n✅ Prediction successful!")
-            print(f"   🎯 Risk Level: {pred['risk_level']}")
-            print(f"   📊 Probability: {pred['probability']}%")
-            print(f"   🎨 Color Code: {pred['color']}")
-            print(f"   🚨 Alert Flag: {pred['alert']}")
-            
-            print(f"\n   🔬 Advanced Features:")
-            features = pred['features']
-            print(f"      • Zone Risk Score: {features['zone_risk_score']}/100")
-            print(f"      • Distance to Hotspot: {features['distance_to_hotspot_km']} km")
-        else:
-            print(f"❌ Prediction failed: {response.status_code}")
-    except Exception as e:
-        print(f"❌ Prediction error: {str(e)}")
-    
-    # Test 4: Geofence entry check
-    print("\n" + "=" * 70)
-    print("🔍 Test 3: GEOFENCE ENTRY CHECK")
-    print("   📍 Location: Near Delhi hotspot (28.7041, 77.1025)")
-    
-    geofence_data = {
-        "user_id": "test_user_123",
-        "latitude": 28.7041,
-        "longitude": 77.1025,
-        "hour": 22
-    }
-    
-    try:
-        response = requests.post(f"{base_url}/check-geofence-entry", json=geofence_data)
-        if response.status_code == 200:
-            result = response.json()
-            print(f"\n✅ Geofence check successful!")
-            print(f"   🗺️  Inside Geofence: {result['inside_geofence']}")
-            print(f"   🚨 Alert Triggered: {result['alert_triggered']}")
-            
-            if result['alert_message']:
-                print(f"   📢 Alert Message: {result['alert_message'][:100]}...")
-            
-            if result['geofence_info']:
-                print(f"\n   📍 Active Geofences:")
-                for gf in result['geofence_info']:
-                    print(f"      • {gf['id']}: {gf['risk_level']} ({gf['city']})")
-            
-            if result['nearby_geofences']:
-                print(f"\n   🔔 Nearby Geofences (within 5km):")
-                for gf in result['nearby_geofences'][:3]:
-                    print(f"      • {gf['risk_level']} zone - {gf['distance_km']} km away")
-        else:
-            print(f"❌ Geofence check failed: {response.status_code}")
-            print(f"   Error: {response.text}")
-    except Exception as e:
-        print(f"❌ Geofence check error: {str(e)}")
-    
-    # Test 5: Get all geofences
-    print("\n" + "=" * 70)
-    print("🔍 Test 4: GET ALL GEOFENCES")
-    
-    try:
-        response = requests.get(f"{base_url}/geofences")
-        if response.status_code == 200:
-            result = response.json()
-            print(f"\n✅ Geofences retrieved successfully!")
-            print(f"   📊 Total Geofences: {result['total_geofences']}")
-            print(f"   🔴 High Risk: {result['statistics']['high_risk']}")
-            print(f"   🟡 Medium Risk: {result['statistics']['medium_risk']}")
-            print(f"   🟢 Low Risk: {result['statistics']['low_risk']}")
-            
-            print(f"\n   🗺️  Sample Geofences:")
-            for gf in result['geofences'][:3]:
-                print(f"      • {gf['id']}: {gf['risk_level']} in {gf['city']}")
-        else:
-            print(f"❌ Geofences retrieval failed: {response.status_code}")
-    except Exception as e:
-        print(f"❌ Geofences error: {str(e)}")
-    
-    # Test 6: Get hotspots
-    print("\n" + "=" * 70)
-    print("🔍 Test 5: GET CRIME HOTSPOTS")
-    
-    try:
-        response = requests.get(f"{base_url}/hotspots")
-        if response.status_code == 200:
-            result = response.json()
-            print(f"\n✅ Hotspots retrieved successfully!")
-            hotspots = result['hotspots']
-            print(f"   📍 Total Hotspots: {len(hotspots)}")
-            print(f"\n   🔥 Top 5 High-Intensity Hotspots:")
-            sorted_hotspots = sorted(hotspots, key=lambda x: x['intensity'], reverse=True)[:5]
-            for hs in sorted_hotspots:
-                print(f"      • {hs['city']}: Intensity {hs['intensity']*100:.0f}%")
-        else:
-            print(f"❌ Hotspots retrieval failed: {response.status_code}")
-    except Exception as e:
-        print(f"❌ Hotspots error: {str(e)}")
-    
-    # Test 7: Emergency - Find police stations
-    print("\n" + "=" * 70)
-    print("🔍 Test 6: EMERGENCY - FIND NEAREST POLICE STATIONS")
-    print("   📍 Location: Dehradun (30.3165, 78.0322)")
-    
-    emergency_data = {
-        "latitude": 30.3165,
-        "longitude": 78.0322
-    }
-    
-    try:
-        response = requests.post(f"{base_url}/emergency", json=emergency_data)
-        if response.status_code == 200:
-            result = response.json()
-            print(f"\n✅ Police stations found!")
-            stations = result['stations']
-            print(f"   🚔 Found {len(stations)} nearest police stations:")
-            for station in stations[:3]:
-                print(f"\n      📍 {station['name']}")
-                print(f"         • Distance: {station['distance_km']} km")
-                print(f"         • Phone: {station['phone']}")
-                print(f"         • Officer: {station['officer_in_charge']}")
-        else:
-            print(f"❌ Emergency request failed: {response.status_code}")
-    except Exception as e:
-        print(f"❌ Emergency error: {str(e)}")
-    
-    # Test 8: Statistics
-    print("\n" + "=" * 70)
-    print("🔍 Test 7: GET STATISTICS")
-    
-    try:
-        response = requests.get(f"{base_url}/statistics")
-        if response.status_code == 200:
-            result = response.json()
-            stats = result['statistics']
-            print(f"\n✅ Statistics retrieved successfully!")
-            print(f"   📊 Total Crimes: {stats['total_crimes']:,}")
-            print(f"   🎯 Model Accuracy: {stats['accuracy']}%")
-            print(f"   🔴 High Risk Zones: {stats['high_risk_zones']}")
-        else:
-            print(f"❌ Statistics failed: {response.status_code}")
-    except Exception as e:
-        print(f"❌ Statistics error: {str(e)}")
-    
-    print("\n" + "=" * 70)
-    print("🎉 API TESTING COMPLETED!")
-    print("=" * 70)
-    print("\n📋 SUMMARY:")
-    print("   ✅ All endpoints tested")
-    print("   ✅ Advanced ML features working")
-    print("   ✅ Geofencing system operational")
-    print("   ✅ Real-time alerts functional")
-    print("   ✅ Emergency response ready")
-    print("\n⚠️  REMINDER: This is a prediction system for safety awareness.")
-    print("   Prediction ≠ Accusation. Use responsibly!")
-    print("=" * 70)
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+        sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        pass
 
-if __name__ == "__main__":
-    test_api()
+# Ensure backend directory is in path
+sys.path.insert(0, os.path.dirname(__file__))
+
+from simple_app import app
+
+class BackendApiTestCase(unittest.TestCase):
+    def setUp(self):
+        self.app = app
+        self.client = self.app.test_client()
+        self.app.testing = True
+
+    def test_01_root_endpoint(self):
+        """Test root / route returns service status."""
+        response = self.client.get('/')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.data.decode('utf-8'))
+        self.assertIn("status", data)
+        self.assertEqual(data["status"], "running")
+
+    def test_02_health_endpoint(self):
+        """Test /api/health returns detailed component health."""
+        response = self.client.get('/api/health')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.data.decode('utf-8'))
+        self.assertEqual(data["status"], "healthy")
+        self.assertTrue(data["model_loaded"])
+
+    def test_03_predict_high_risk(self):
+        """Test prediction for high risk scenario (Delhi Saturday 23:00)."""
+        payload = {
+            "city": "Delhi",
+            "latitude": 28.6139,
+            "longitude": 77.2090,
+            "hour": 23,
+            "day_of_week": 5,
+            "month": 3
+        }
+        response = self.client.post('/predict-crime',
+                                    data=json.dumps(payload),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.data.decode('utf-8'))
+        self.assertTrue(data["success"])
+        pred = data["prediction"]
+        self.assertIn("probability", pred)
+        self.assertIn("risk_level", pred)
+        self.assertIn("recommendations", pred)
+        self.assertGreaterEqual(pred["probability"], 40.0)
+        print(f"\n[Test] High Risk Scenario Probability: {pred['probability']}% ({pred['risk_level']})")
+
+    def test_04_predict_low_risk(self):
+        """Test prediction for low risk scenario (Dehradun Tuesday 09:00)."""
+        payload = {
+            "city": "Dehradun",
+            "latitude": 30.3165,
+            "longitude": 78.0322,
+            "hour": 9,
+            "day_of_week": 1,
+            "month": 3
+        }
+        response = self.client.post('/predict-crime',
+                                    data=json.dumps(payload),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.data.decode('utf-8'))
+        self.assertTrue(data["success"])
+        pred = data["prediction"]
+        self.assertIn("probability", pred)
+        self.assertIn("risk_level", pred)
+        self.assertLess(pred["probability"], 50.0)
+        print(f"[Test] Low Risk Scenario Probability: {pred['probability']}% ({pred['risk_level']})")
+
+    def test_05_hotspots_endpoint(self):
+        """Test /hotspots returns valid hotspot nodes."""
+        response = self.client.get('/hotspots')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.data.decode('utf-8'))
+        self.assertTrue(data.get("success", False))
+        self.assertIn("hotspots", data)
+        hotspots = data["hotspots"]
+        self.assertIsInstance(hotspots, list)
+        self.assertGreater(len(hotspots), 0)
+        self.assertIn("lat", hotspots[0])
+        self.assertIn("lng", hotspots[0])
+
+    def test_06_geofences_and_check(self):
+        """Test /geofences and geofence entry evaluation."""
+        response = self.client.get('/geofences')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.data.decode('utf-8'))
+        self.assertTrue(data.get("success", False))
+        self.assertIn("geofences", data)
+        self.assertGreater(len(data["geofences"]), 0)
+
+        # Check entry inside Delhi geofence (28.7041, 77.1025)
+        inside_check = {
+            "latitude": 28.7041,
+            "longitude": 77.1025
+        }
+        resp_check = self.client.post('/check-geofence-entry',
+                                      data=json.dumps(inside_check),
+                                      content_type='application/json')
+        self.assertEqual(resp_check.status_code, 200)
+        check_data = json.loads(resp_check.data.decode('utf-8'))
+        self.assertTrue(check_data.get("inside_geofence", False))
+
+    def test_07_emergency_endpoint(self):
+        """Test /emergency calculates nearest emergency responders accurately."""
+        payload = {
+            "latitude": 28.6139,
+            "longitude": 77.2090,
+            "city": "Delhi"
+        }
+        response = self.client.post('/emergency',
+                                    data=json.dumps(payload),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.data.decode('utf-8'))
+        self.assertTrue(data.get("success", False))
+        self.assertIn("nearest_police_station", data)
+        self.assertIn("emergency_numbers", data)
+        self.assertIn("distance_km", data["nearest_police_station"])
+        self.assertGreater(len(data.get("stations", [])), 0)
+
+    def test_08_model_info(self):
+        """Test /api/model-info returns metadata and leakage-free features."""
+        response = self.client.get('/api/model-info')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.data.decode('utf-8'))
+        self.assertTrue(data.get("success", False))
+        self.assertIn("features", data)
+        self.assertIn("metrics", data)
+        # Verify no post-crime features in feature list
+        features = data["features"]
+        self.assertNotIn("Police Deployed", features)
+        self.assertNotIn("Case Closed", features)
+        self.assertNotIn("Weapon Used", features)
+
+    def test_09_analytics_endpoint(self):
+        """Test /api/analytics returns aggregations."""
+        response = self.client.get('/api/analytics')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.data.decode('utf-8'))
+        self.assertTrue(data.get("success", False))
+        self.assertIn("total_incidents", data)
+        self.assertIn("category_breakdown", data)
+        self.assertIn("hourly_distribution", data)
+        self.assertIn("day_distribution", data)
+        self.assertIn("city_breakdown", data)
+
+    def test_10_upload_validation(self):
+        """Test file upload validation on /upload."""
+        # Non-csv upload should be rejected
+        data = {
+            'file': (io.BytesIO(b'some text content'), 'test.txt')
+        }
+        response = self.client.post('/upload', data=data, content_type='multipart/form-data')
+        self.assertEqual(response.status_code, 400)
+
+        # Valid CSV upload
+        csv_content = b"Crime Date,City,Latitude,Longitude,Crime Description\n2025-01-01,Delhi,28.6,77.2,Theft\n"
+        data_valid = {
+            'file': (io.BytesIO(csv_content), 'sample_crime_update.csv')
+        }
+        response_valid = self.client.post('/upload', data=data_valid, content_type='multipart/form-data')
+        self.assertEqual(response_valid.status_code, 200)
+        resp_json = json.loads(response_valid.data.decode('utf-8'))
+        self.assertTrue(resp_json.get("success", False))
+
+if __name__ == '__main__':
+    unittest.main()
