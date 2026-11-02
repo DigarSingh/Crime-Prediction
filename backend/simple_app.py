@@ -972,7 +972,7 @@ def emergency():
              'officer_in_charge': 'Inspector Suresh Reddy', 'total_officers': 40,
              'facilities': ['24/7 Emergency', 'Women Safety', 'IT Crime', 'Medical Support']},
             
-            # Dehradun
+            # Dehradun & Uttarakhand
             {'name': 'Dehradun City Police Station', 'latitude': 30.3255, 'longitude': 78.0436, 'city': 'Dehradun',
              'address': 'Gandhi Road, Dehradun - 248001',
              'phone': '+91-135-2715-1234', 'rating': 4.1, 'open_now': True, 'distance_km': 0,
@@ -992,20 +992,60 @@ def emergency():
              'address': 'Clement Town, Near Graphic Era University, Dehradun - 248002',
              'phone': '+91-135-2640-2345', 'rating': 4.2, 'open_now': True, 'distance_km': 0,
              'officer_in_charge': 'Inspector Deepak Rawat', 'total_officers': 40,
-             'facilities': ['24/7 Emergency', 'Student Safety', 'Women Cell', 'Parking Available', 'Cybercrime Help']}
+             'facilities': ['24/7 Emergency', 'Student Safety', 'Women Cell', 'Parking Available', 'Cybercrime Help']},
+            {'name': 'Patel Nagar Police Station', 'latitude': 30.3015, 'longitude': 78.0185, 'city': 'Dehradun',
+             'address': 'Saharanpur Road, Patel Nagar, Dehradun - 248001',
+             'phone': '+91-135-2721-3456', 'rating': 4.0, 'open_now': True, 'distance_km': 0,
+             'officer_in_charge': 'Inspector Arvind Semwal', 'total_officers': 36,
+             'facilities': ['24/7 Emergency', 'Highway Patrol', 'Women Help Desk']},
+            {'name': 'Dalanwala Police Station', 'latitude': 30.3228, 'longitude': 78.0562, 'city': 'Dehradun',
+             'address': 'EC Road, Dalanwala, Dehradun - 248001',
+             'phone': '+91-135-2654-7890', 'rating': 4.3, 'open_now': True, 'distance_km': 0,
+             'officer_in_charge': 'Inspector Anjali Uniyal', 'total_officers': 34,
+             'facilities': ['24/7 Emergency', 'Women & Child Safety', 'Lost Property']},
+            {'name': 'Garhi Cantt Police Station', 'latitude': 30.3442, 'longitude': 78.0210, 'city': 'Dehradun',
+             'address': 'Garhi Cantt, Near IMA, Dehradun - 248003',
+             'phone': '+91-135-2751-2345', 'rating': 4.1, 'open_now': True, 'distance_km': 0,
+             'officer_in_charge': 'Inspector Vikram Thapa', 'total_officers': 38,
+             'facilities': ['24/7 Emergency', 'Defense Liaison', 'First Aid']},
+            {'name': 'Prem Nagar Police Station', 'latitude': 30.3338, 'longitude': 77.9628, 'city': 'Dehradun',
+             'address': 'Chakrata Road, Prem Nagar, Dehradun - 248007',
+             'phone': '+91-135-2772-5678', 'rating': 3.9, 'open_now': True, 'distance_km': 0,
+             'officer_in_charge': 'Inspector Sanjay Joshi', 'total_officers': 35,
+             'facilities': ['24/7 Emergency', 'Student Help Desk', 'Traffic Control']},
+            {'name': 'Raipur Police Station', 'latitude': 30.3121, 'longitude': 78.0924, 'city': 'Dehradun',
+             'address': 'Raipur Road, Near Ordnance Factory, Dehradun - 248008',
+             'phone': '+91-135-2780-1234', 'rating': 4.0, 'open_now': True, 'distance_km': 0,
+             'officer_in_charge': 'Inspector Rekha Panwar', 'total_officers': 30,
+             'facilities': ['24/7 Emergency', 'Industrial Safety', 'Women Cell']},
+            {'name': 'Nehru Colony Police Station', 'latitude': 30.2985, 'longitude': 78.0560, 'city': 'Dehradun',
+             'address': 'Dharampur, Nehru Colony, Dehradun - 248001',
+             'phone': '+91-135-2670-4567', 'rating': 4.0, 'open_now': True, 'distance_km': 0,
+             'officer_in_charge': 'Inspector Sunil Kandari', 'total_officers': 32,
+             'facilities': ['24/7 Emergency', 'Senior Citizen Support', 'Cyber Help']},
+            {'name': 'Vasant Vihar Police Station', 'latitude': 30.3298, 'longitude': 78.0051, 'city': 'Dehradun',
+             'address': 'Anurag Chowk, Vasant Vihar, Dehradun - 248006',
+             'phone': '+91-135-2763-7890', 'rating': 4.2, 'open_now': True, 'distance_km': 0,
+             'officer_in_charge': 'Inspector Naresh Kumar', 'total_officers': 33,
+             'facilities': ['24/7 Emergency', 'Residential Patrol', 'Women Cell']}
         ]
         
-        # Calculate distances and sort by nearest
+        # Calculate true geodesic Haversine distance
         for station in all_stations:
-            lat_diff = station['latitude'] - user_lat
-            lng_diff = station['longitude'] - user_lng
-            distance = np.sqrt(lat_diff**2 + lng_diff**2) * 111  # Approximate km
-            station['distance_km'] = round(distance, 2)
+            dist = haversine_distance(user_lat, user_lng, station['latitude'], station['longitude'])
+            station['distance_km'] = round(dist, 2)
         
-        # Sort by distance and get top 5
-        nearest_stations = sorted(all_stations, key=lambda x: x['distance_km'])[:5]
+        # Proximity threshold: prioritize stations within 50 km (local emergency response radius)
+        local_stations = [s for s in all_stations if s['distance_km'] <= 50.0]
         
-        print(f"✅ Found {len(nearest_stations)} nearest police stations")
+        if local_stations:
+            # Sort local stations by distance
+            nearest_stations = sorted(local_stations, key=lambda x: x['distance_km'])[:6]
+        else:
+            # Fallback if no station is within 50 km: return only the closest available
+            nearest_stations = sorted(all_stations, key=lambda x: x['distance_km'])[:3]
+        
+        print(f"✅ Found {len(nearest_stations)} local police stations (closest: {nearest_stations[0]['distance_km']} km)")
         
         return jsonify({
             'success': True,
