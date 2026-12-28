@@ -240,11 +240,12 @@ export default function Layout({ children }) {
             <p>
               <strong className="text-ink-secondary">{t.footerCharterLead}</strong> {t.footerCharterText}
             </p>
-            <div className="flex items-center gap-4 shrink-0">
-              <Link to="/about" className="hover:text-ink transition-colors">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 shrink-0">
+              <span className="text-ink-secondary font-medium whitespace-nowrap">Made By Digar</span>
+              <Link to="/about" className="hover:text-ink transition-colors whitespace-nowrap">
                 {t.footerMethodology}
               </Link>
-              <a href="tel:112" className="font-mono font-semibold text-risk-high hover:underline">
+              <a href="tel:112" className="font-mono font-semibold text-risk-high hover:underline whitespace-nowrap">
                 {t.footerHelpline}
               </a>
             </div>
