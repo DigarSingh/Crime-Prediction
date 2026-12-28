@@ -36,7 +36,7 @@ export default function Layout({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
-  const { lang, toggleLang, t } = useLanguage();
+  const { lang, languages, setLang, t } = useLanguage();
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -119,15 +119,19 @@ export default function Layout({ children }) {
             />
             {apiOnline === true ? t.apiOnline : apiOnline === false ? t.apiOffline : t.apiChecking}
           </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={toggleLang}
-              aria-label="Toggle language English or Hindi"
-              className="px-1.5 py-1 rounded hover:bg-[#19313d] text-[#d8e4e8] font-mono text-[11px] transition-colors"
+          <div className="flex items-center gap-1.5">
+            <select
+              value={lang}
+              onChange={(e) => setLang(e.target.value)}
+              aria-label={t.languageLabel || 'Language'}
+              className="bg-[#19313d] text-[#d8e4e8] border border-white/15 rounded px-1.5 py-0.5 text-[11px] font-medium focus:outline-none focus:ring-1 focus:ring-[#4aa3c4] max-w-[92px]"
             >
-              {lang === 'en' ? 'हिं' : 'EN'}
-            </button>
+              {languages.map((l) => (
+                <option key={l.code} value={l.code} className="bg-[#11222b] text-white">
+                  {l.native}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               onClick={toggleTheme}
@@ -194,7 +198,19 @@ export default function Layout({ children }) {
               <span>CrimeSafe AI</span>
             </Link>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <select
+              value={lang}
+              onChange={(e) => setLang(e.target.value)}
+              aria-label={t.languageLabel || 'Language'}
+              className="bg-[#19313d] text-[#d8e4e8] border border-white/15 rounded px-1.5 py-1 text-[11px] font-medium max-w-[80px]"
+            >
+              {languages.map((l) => (
+                <option key={l.code} value={l.code} className="bg-[#11222b] text-white">
+                  {l.native}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               onClick={toggleTheme}

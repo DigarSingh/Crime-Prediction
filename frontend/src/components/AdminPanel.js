@@ -176,7 +176,7 @@ export default function AdminPanel() {
 
           <form onSubmit={handleLogin} className="space-y-3">
             <div>
-              <label htmlFor="admin-user" className="block text-xs font-semibold text-ink-secondary mb-1">Username</label>
+              <label htmlFor="admin-user" className="block text-xs font-semibold text-ink-secondary mb-1">{t.usernameLabel}</label>
               <input
                 id="admin-user"
                 type="text"
@@ -188,7 +188,7 @@ export default function AdminPanel() {
               />
             </div>
             <div>
-              <label htmlFor="admin-pass" className="block text-xs font-semibold text-ink-secondary mb-1">Password</label>
+              <label htmlFor="admin-pass" className="block text-xs font-semibold text-ink-secondary mb-1">{t.passwordLabel}</label>
               <input
                 id="admin-pass"
                 type="password"
@@ -201,7 +201,7 @@ export default function AdminPanel() {
             </div>
             {loginError && <ErrorState title="Sign in failed" message={loginError} />}
             <Button type="submit" className="w-full" disabled={loginLoading || !authState.configured}>
-              {loginLoading ? 'Verifying...' : 'Sign In'}
+              {loginLoading ? '…' : t.signIn}
             </Button>
           </form>
         </Card>
@@ -221,7 +221,7 @@ export default function AdminPanel() {
               <RefreshCw className={`w-3.5 h-3.5 ${dataLoading ? 'animate-spin' : ''}`} /> Refresh
             </Button>
             <Button variant="secondary" size="sm" onClick={handleLogout}>
-              <LogOut className="w-3.5 h-3.5" /> Sign Out
+              <LogOut className="w-3.5 h-3.5" /> {t.signOut}
             </Button>
           </>
         }
@@ -238,7 +238,7 @@ export default function AdminPanel() {
       <Card padding="p-5" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-ink">Dataset Upload &amp; Validation (.csv)</h2>
+            <h2 className="text-base font-bold text-ink">{t.uploadTitle}</h2>
             <p className="text-xs text-ink-secondary">Enforces UTF-8 CSV parsing, 10 MB cap, safe path containment, and audit logging.</p>
           </div>
           <Button variant="secondary" size="sm" onClick={downloadTemplate}>
@@ -280,7 +280,7 @@ export default function AdminPanel() {
       {/* Moderation Queue & SOS */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <Card padding="p-5" className="space-y-3">
-          <h2 className="text-sm font-bold text-ink">Community Incident Reports Queue</h2>
+          <h2 className="text-sm font-bold text-ink">{t.reportsQueueTitle}</h2>
           {(overview?.reports || []).length === 0 ? (
             <EmptyState title="No reports to review" description="Reports submitted from /emergency appear here." />
           ) : (
@@ -330,7 +330,7 @@ export default function AdminPanel() {
         </Card>
 
         <Card padding="p-5" className="space-y-3">
-          <h2 className="text-sm font-bold text-ink">SOS Alert Tracker</h2>
+          <h2 className="text-sm font-bold text-ink">{t.sosTrackerTitle}</h2>
           {(overview?.sos_alerts || []).length === 0 ? (
             <EmptyState title="No SOS events logged" description="SOS beacons activated from /emergency appear here." />
           ) : (
@@ -373,7 +373,7 @@ export default function AdminPanel() {
       {/* Audit Log + Model Metadata */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <Card padding="p-5" className="xl:col-span-2 space-y-3">
-          <h2 className="text-sm font-bold text-ink">Security &amp; Operations Audit Log</h2>
+          <h2 className="text-sm font-bold text-ink">{t.auditLogTitle}</h2>
           <div className="overflow-x-auto border border-line rounded-md max-h-64 overflow-y-auto">
             <table className="w-full text-xs text-left">
               <thead className="bg-subtle text-ink-secondary sticky top-0 border-b border-line">

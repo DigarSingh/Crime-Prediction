@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RealtimeProvider, useLiveQuery } from '@neon/realtime-react';
 import { FileWarning } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import {
   fetchNeonReports,
   fetchSealedReports,
@@ -15,19 +16,19 @@ import { Badge, Card, EmptyState } from './ui';
 const WS_CONNECT_TIMEOUT_MS = 6000;
 const PROXY_POLL_INTERVAL_MS = 15000;
 
-function ReportsTable({ reports }) {
+function ReportsTable({ reports, t }) {
   if (!reports || reports.length === 0) {
     return (
       <EmptyState
         icon={FileWarning}
-        title="No community reports submitted yet"
-        description="Anonymous citizen safety reports filed from the Emergency page appear here for situational awareness and admin review."
+        title={t.noReportsTitle}
+        description={t.noReportsDesc}
         action={
           <Link
             to="/emergency"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-line-strong bg-surface hover:bg-subtle text-ink"
           >
-            Open Report Form
+            {t.openReportForm}
           </Link>
         }
       />
@@ -39,11 +40,11 @@ function ReportsTable({ reports }) {
       <table className="w-full text-left text-xs">
         <thead className="bg-subtle text-ink-secondary font-semibold border-b border-line">
           <tr>
-            <th className="py-2.5 px-3">Type</th>
-            <th className="py-2.5 px-3">Area</th>
-            <th className="py-2.5 px-3">Severity</th>
-            <th className="py-2.5 px-3">Status</th>
-            <th className="py-2.5 px-3 text-right">Time</th>
+            <th className="py-2.5 px-3">{t.tblType}</th>
+            <th className="py-2.5 px-3">{t.tblArea}</th>
+            <th className="py-2.5 px-3">{t.tblSeverity}</th>
+            <th className="py-2.5 px-3">{t.tblStatus}</th>
+            <th className="py-2.5 px-3 text-right">{t.tblTime}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
@@ -70,12 +71,12 @@ function ReportsTable({ reports }) {
   );
 }
 
-function CardHeader({ badgeTone, badgeLabel, totalCount, extStats }) {
+function CardHeader({ badgeTone, badgeLabel, totalCount, extStats, t }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <div>
         <div className="flex items-center gap-2 flex-wrap">
-          <h2 className="text-base font-bold text-ink">Recent Community Incident Reports</h2>
+          <h2 className="text-base font-bold text-ink">{t.reportsTitle}</h2>
           <Badge tone={badgeTone}>{badgeLabel}</Badge>
         </div>
         <p className="text-xs text-ink-secondary mt-0.5">
@@ -86,13 +87,13 @@ function CardHeader({ badgeTone, badgeLabel, totalCount, extStats }) {
         </p>
       </div>
       <Link to="/emergency" className="text-xs font-semibold text-accent hover:underline whitespace-nowrap">
-        Submit Report
+        {t.submitReportLink}
       </Link>
     </div>
   );
 }
 
-function LiveReportsSubscriber({ sealedQuery, fallbackReports, extStats, onModeChange }) {
+function LiveReportsSubscriber({ sealedQuery, fallbackReports, extStats, onModeChange, t }) {
   const refreshQuery = useCallback(() => fetchSealedReports(), []);
   const { data, status } = useLiveQuery(sealedQuery, { refreshQuery });
 
@@ -113,13 +114,15 @@ function LiveReportsSubscriber({ sealedQuery, fallbackReports, extStats, onModeC
         badgeLabel={status === 'live' ? 'Live via Neon' : status === 'stale' ? 'Reconnecting' : 'Connecting…'}
         totalCount={totalCount}
         extStats={extStats}
+        t={t}
       />
-      <ReportsTable reports={rows} />
+      <ReportsTable reports={rows} t={t} />
     </>
   );
 }
 
 export default function LiveReportsCard({ fallbackReports, extStats }) {
+  const { t } = useLanguage();
   const [sealedQuery, setSealedQuery] = useState(null);
   const [liveStatus, setLiveStatus] = useState('idle');
   const [useProxyFallback, setUseProxyFallback] = useState(!isNeonRealtimeEnabled);
@@ -199,6 +202,7 @@ export default function LiveReportsCard({ fallbackReports, extStats }) {
             fallbackReports={fallbackReports}
             extStats={extStats}
             onModeChange={setLiveStatus}
+            t={t}
           />
         </RealtimeProvider>
       </Card>
@@ -216,8 +220,9 @@ export default function LiveReportsCard({ fallbackReports, extStats }) {
         badgeLabel={pollOk ? 'Live sync (15s)' : 'API snapshot'}
         totalCount={totalCount}
         extStats={extStats}
+        t={t}
       />
-      <ReportsTable reports={rows} />
+      <ReportsTable reports={rows} t={t} />
     </Card>
   );
 }

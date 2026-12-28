@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { GeoJSON, MapContainer, TileLayer, useMap } from 'react-leaflet';
+import { GeoJSON, MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { ArrowLeft } from 'lucide-react';
 import indiaStatesGeo from '../data/india_states.json';
 import { useTheme } from '../context/ThemeContext';
 import { formatNumber } from '../utils/format';
-import { getTileConfig } from './MapHelpers';
+import { createMarkerIcon, getTileConfig, MapControls } from './MapHelpers';
 
 function normKey(name) {
   return String(name || '')
@@ -86,7 +86,11 @@ export default function IndiaChoroplethMap({
   onSelectDistrict,
 }) {
   const { theme } = useTheme();
-  const tile = getTileConfig(theme);
+  const [basemap, setBasemap] = useState('street');
+  const [userPos, setUserPos] = useState(null);
+  const mapWrapRef = useRef(null);
+  const tile = getTileConfig(theme, basemap);
+  const userIcon = useMemo(() => createMarkerIcon('#175c76', 'U', 24), []);
   const [metric, setMetric] = useState('forecast_2023_total');
   const [districtGeo, setDistrictGeo] = useState(null);
   const [geoLoading, setGeoLoading] = useState(false);
@@ -292,7 +296,10 @@ export default function IndiaChoroplethMap({
         </div>
       </div>
 
-      <div className="h-[400px] rounded-md overflow-hidden border border-line relative">
+      <div
+        ref={mapWrapRef}
+        className={`h-[420px] rounded-md overflow-hidden border border-line relative ${tile.useDarkFilter ? 'osm-dark-filter' : ''}`}
+      >
         {geoLoading && (
           <div className="absolute inset-0 z-[500] bg-surface/60 backdrop-blur-[1px] flex items-center justify-center text-xs font-semibold text-ink">
             Loading {selectedState} district polygons…
@@ -302,11 +309,26 @@ export default function IndiaChoroplethMap({
           center={[22.6, 82.8]}
           zoom={4}
           minZoom={4}
-          maxZoom={9}
-          scrollWheelZoom={false}
+          maxZoom={11}
+          zoomControl={false}
+          scrollWheelZoom={true}
           style={{ height: '100%', width: '100%', background: theme === 'dark' ? '#0c1318' : '#e9eeec' }}
         >
-          <TileLayer url={tile.url} attribution={tile.attribution} opacity={0.35} />
+          <TileLayer key={basemap} url={tile.url} attribution={tile.attribution} opacity={basemap === 'street' ? 0.35 : 0.7} />
+          <MapControls
+            basemap={basemap}
+            onBasemapChange={setBasemap}
+            defaultCenter={[22.6, 82.8]}
+            defaultZoom={4}
+            onLocate={(pt) => setUserPos([pt.lat, pt.lng])}
+            showFullscreen={true}
+            containerRef={mapWrapRef}
+          />
+          {userPos && (
+            <Marker position={userPos} icon={userIcon}>
+              <Popup>Your location</Popup>
+            </Marker>
+          )}
           <FitBoundsHelper geoData={districtGeo} isDrilled={isDrilled} />
           {!isDrilled ? (
             <GeoJSON

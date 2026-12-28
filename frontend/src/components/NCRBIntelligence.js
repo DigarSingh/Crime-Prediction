@@ -392,7 +392,7 @@ export default function NCRBIntelligence() {
           <div className="flex items-start gap-2">
             <MapIcon className="w-4 h-4 text-accent mt-0.5 shrink-0" />
             <div>
-              <h2 className="text-sm font-bold text-ink">India State &amp; UT Risk Choropleth (Official NCRB 2023 Forecasts)</h2>
+              <h2 className="text-sm font-bold text-ink">{t.choroplethTitle}</h2>
               <p className="text-xs text-ink-secondary">Compare all 36 states/UTs by total projected volume, high-risk district share, or YoY change.</p>
             </div>
           </div>
@@ -431,7 +431,7 @@ export default function NCRBIntelligence() {
               href={`${API_URL}/api/ncrb/actuals-template`}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-line-strong bg-surface hover:bg-subtle text-ink font-semibold whitespace-nowrap"
             >
-              <Download className="w-3 h-3" /> Template CSV
+              <Download className="w-3 h-3" /> {t.templateCsv}
             </a>
             <Badge tone={driftState.status === 'OK' ? 'low' : driftState.status === 'DRIFT_WARNING' ? 'med' : driftState.status === 'RETRAIN_RECOMMENDED' ? 'high' : 'neutral'} className="shrink-0 whitespace-nowrap">
               {driftState.status}
@@ -444,7 +444,7 @@ export default function NCRBIntelligence() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <Card padding="p-5" className="xl:col-span-8 space-y-4">
           <div>
-            <h2 className="text-base font-bold text-ink">District 2023 Forecast Explorer</h2>
+            <h2 className="text-base font-bold text-ink">{t.explorerTitle}</h2>
             <p className="text-xs text-ink-secondary">Click any row to inspect 2017–2022 trajectory, conformal 90% interval, confidence entropy, and run live what-if ensemble inference below.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
@@ -454,7 +454,7 @@ export default function NCRBIntelligence() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search district or state..."
+                placeholder={t.searchDistrictPlaceholder}
                 aria-label="Search NCRB districts"
                 className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink"
               />
@@ -465,7 +465,7 @@ export default function NCRBIntelligence() {
               aria-label="Filter by state"
               className="px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink"
             >
-              <option value="ALL">All States/UTs ({states.length})</option>
+              <option value="ALL">{t.allStates} ({states.length})</option>
               {states.map((st) => <option key={st.state_name} value={st.state_name}>{st.state_name}</option>)}
             </select>
             <select
@@ -474,7 +474,7 @@ export default function NCRBIntelligence() {
               aria-label="Filter by risk tier"
               className="px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink"
             >
-              <option value="ALL">All Risk Tiers</option>
+              <option value="ALL">{t.allRiskTiers}</option>
               <option value="High">High Risk</option>
               <option value="Medium">Medium Risk</option>
               <option value="Low">Low Risk</option>
@@ -606,7 +606,7 @@ export default function NCRBIntelligence() {
                     size="sm"
                     onClick={() => window.print()}
                   >
-                    <Printer className="w-3.5 h-3.5" /> Print / PDF
+                    <Printer className="w-3.5 h-3.5" /> {t.printPdf}
                   </Button>
                   {isNeonAuthEnabled && (
                     <Button
@@ -638,7 +638,7 @@ export default function NCRBIntelligence() {
                         }
                       }}
                     >
-                      <Bookmark className="w-3.5 h-3.5" /> Watch
+                      <Bookmark className="w-3.5 h-3.5" /> {t.watchBtn}
                     </Button>
                   )}
                   <Button
@@ -680,7 +680,7 @@ export default function NCRBIntelligence() {
                       }
                     }}
                   >
-                    <Sparkles className="w-3.5 h-3.5" /> {districtAiBusy ? 'Generating…' : 'AI Brief'}
+                    <Sparkles className="w-3.5 h-3.5" /> {districtAiBusy ? '…' : t.aiBriefBtn}
                   </Button>
                 </div>
                 {districtActionMsg && (

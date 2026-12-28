@@ -142,7 +142,7 @@ export default function CrimeAnalytics() {
         <Card padding="p-5" className="space-y-4">
           <div className="flex items-start justify-between">
             <div>
-              <h2 className="text-sm font-bold text-ink">Category Distribution</h2>
+              <h2 className="text-sm font-bold text-ink">{t.anCategoryTitle}</h2>
               <p className="text-xs text-ink-secondary">Consistent Crime Description mapping</p>
             </div>
             <Badge tone="neutral">{Object.keys(analytics?.category_breakdown || {}).length} buckets</Badge>
@@ -174,7 +174,7 @@ export default function CrimeAnalytics() {
         <Card padding="p-5" className="space-y-4">
           <div className="flex items-start justify-between">
             <div>
-              <h2 className="text-sm font-bold text-ink">Hourly Distribution (24 Hours)</h2>
+              <h2 className="text-sm font-bold text-ink">{t.anHourlyTitle}</h2>
               <p className="text-xs text-ink-secondary">Observed count per hour (Chi² p={dsAudit?.uniformity_tests?.hour_of_day_chi2_p ?? '—'})</p>
             </div>
             <Badge tone="neutral">Peak {analytics?.peak_hour || '—'}</Badge>
@@ -207,7 +207,7 @@ export default function CrimeAnalytics() {
         <Card padding="p-5" className="space-y-4">
           <div className="flex items-start justify-between">
             <div>
-              <h2 className="text-sm font-bold text-ink">Day of Week Volume</h2>
+              <h2 className="text-sm font-bold text-ink">{t.anDayTitle}</h2>
               <p className="text-xs text-ink-secondary">0=Monday .. 6=Sunday (Chi² p={dsAudit?.uniformity_tests?.day_of_week_chi2_p ?? '—'})</p>
             </div>
             <Badge tone="neutral">Top: {analytics?.peak_day || '—'}</Badge>
@@ -228,7 +228,7 @@ export default function CrimeAnalytics() {
         <Card padding="p-5" className="space-y-4">
           <div className="flex items-start justify-between">
             <div>
-              <h2 className="text-sm font-bold text-ink">Yearly Coverage (Fixed Dates)</h2>
+              <h2 className="text-sm font-bold text-ink">{t.anYearTitle}</h2>
               <p className="text-xs text-ink-secondary">2024 ends July 31 (partial year)</p>
             </div>
             <Badge tone="accent">{analytics?.yoy_comparison || '2022 vs 2023'}</Badge>
@@ -251,7 +251,7 @@ export default function CrimeAnalytics() {
       <Card padding="p-5" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-ink">City Incident Index ({sortedCities.length})</h2>
+            <h2 className="text-base font-bold text-ink">{t.anCityIndex} ({sortedCities.length})</h2>
             <p className="text-xs text-ink-secondary">YoY delta compares complete years 2022 vs 2023.</p>
           </div>
           <div className="relative w-full sm:w-56">
@@ -310,7 +310,7 @@ export default function CrimeAnalytics() {
       <Card padding="p-6" className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-line">
           <div>
-            <h2 className="text-lg font-bold text-ink">Machine Learning Benchmark &amp; Calibration Report</h2>
+            <h2 className="text-lg font-bold text-ink">{t.anMlTitle}</h2>
             <p className="text-xs text-ink-secondary mt-0.5">
               Selected: <strong>{modelInfo?.model_name || '—'}</strong> · {modelInfo?.feature_count ?? 0} pre-crime features · Temporal holdout 2020–2023 → 2024 (n={formatNumber(holdout?.test_samples)}) · Spatial 5-Fold GroupKFold (mean ROC-AUC {spatialCv?.mean_roc_auc?.toFixed(4) ?? '—'}).
             </p>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer, useMapEvents } from 'react-leaflet';
 import {
@@ -21,7 +21,7 @@ import { useToast } from '../context/ToastContext';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { downloadJson } from '../utils/export';
 import { formatCoord, formatNumber, formatTimestamp, jsDayToPythonWeekday } from '../utils/format';
-import { createMarkerIcon, getTileConfig, MapViewSync } from './MapHelpers';
+import { createMarkerIcon, getTileConfig, MapControls, MapViewSync } from './MapHelpers';
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, RiskMeter } from './ui';
 
 const PRESET_CITIES = [
@@ -50,7 +50,9 @@ export default function PredictionForm() {
   const { theme } = useTheme();
   const { t } = useLanguage();
   const { notify } = useToast();
-  const tile = getTileConfig(theme);
+  const [basemap, setBasemap] = useState('street');
+  const mapWrapRef = useRef(null);
+  const tile = getTileConfig(theme, basemap);
 
   const [latStr, setLatStr] = useState('28.6315');
   const [lonStr, setLonStr] = useState('77.2167');
@@ -545,10 +547,22 @@ export default function PredictionForm() {
                 <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#a9660e]" />3km</span>
               </div>
             </div>
-            <div className="h-[420px] rounded-md overflow-hidden border border-line">
-              <MapContainer center={mapView.center} zoom={mapView.zoom} style={{ height: '100%', width: '100%' }}>
-                <TileLayer url={tile.url} attribution={tile.attribution} />
+            <div
+              ref={mapWrapRef}
+              className={`h-[420px] rounded-md overflow-hidden border border-line relative ${tile.useDarkFilter ? 'osm-dark-filter' : ''}`}
+            >
+              <MapContainer center={mapView.center} zoom={mapView.zoom} zoomControl={false} style={{ height: '100%', width: '100%' }}>
+                <TileLayer key={basemap} url={tile.url} attribution={tile.attribution} />
                 <MapViewSync center={mapView.center} zoom={mapView.zoom} />
+                <MapControls
+                  basemap={basemap}
+                  onBasemapChange={setBasemap}
+                  defaultCenter={[22.5937, 78.9629]}
+                  defaultZoom={5}
+                  onLocate={(pt) => moveTarget(pt.lat, pt.lng, 'Device GPS', pt.accuracy)}
+                  showFullscreen={true}
+                  containerRef={mapWrapRef}
+                />
                 <MapClickHandler onPick={(la, lo) => moveTarget(la, lo, 'Map Pin')} />
 
                 <Marker position={[latNum, lonNum]} icon={pins.target}>

@@ -15,16 +15,16 @@ export default function About() {
       />
 
       <Card padding="p-6" className="space-y-3">
-        <h2 className="text-lg font-bold text-ink">Responsible AI Charter</h2>
+        <h2 className="text-lg font-bold text-ink">{t.charterTitle}</h2>
         <p className="text-sm text-ink-secondary leading-relaxed max-w-[70ch]">
-          <strong className="text-ink">Prediction does not equal accusation.</strong> Risk estimates reflect historical incident concentrations and spatial proximity only. They exist for situational awareness, travel planning, and emergency preparedness — never to profile individuals, neighborhoods, or communities. Anonymous risk lookups store no personal identity.
+          <strong className="text-ink">{t.footerCharterLead}</strong> {t.charterBody}
         </p>
       </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <Card padding="p-5" className="space-y-3">
           <h2 className="text-sm font-bold text-risk-low inline-flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4" /> Approved Pre-Crime Features (21)
+            <CheckCircle2 className="w-4 h-4" /> {t.approvedFeaturesTitle}
           </h2>
           <ul className="text-xs text-ink-secondary space-y-1.5 list-disc list-inside leading-relaxed">
             <li>Coordinates (<code className="font-mono">Latitude</code>, <code className="font-mono">Longitude</code>)</li>
@@ -36,7 +36,7 @@ export default function About() {
 
         <Card padding="p-5" className="space-y-3">
           <h2 className="text-sm font-bold text-risk-high inline-flex items-center gap-2">
-            <XCircle className="w-4 h-4" /> Strictly Excluded Leakage Fields
+            <XCircle className="w-4 h-4" /> {t.excludedFeaturesTitle}
           </h2>
           <ul className="text-xs text-ink-secondary space-y-1.5 list-disc list-inside leading-relaxed">
             <li><code className="font-mono">Police Deployed</code> &amp; <code className="font-mono">Case Closed</code> / <code className="font-mono">Date Case Closed</code></li>
@@ -49,7 +49,7 @@ export default function About() {
 
       <Card padding="p-6" className="space-y-3">
         <h2 className="text-lg font-bold text-ink inline-flex items-center gap-2">
-          <ShieldAlert className="w-5 h-5 text-risk-med" /> Dataset Audit &amp; Known Limitations
+          <ShieldAlert className="w-5 h-5 text-risk-med" /> {t.datasetAuditTitle}
         </h2>
         <div className="text-sm text-ink-secondary space-y-2.5 leading-relaxed max-w-[70ch]">
           <p>
@@ -65,7 +65,7 @@ export default function About() {
       </Card>
 
       <Card padding="p-6" className="space-y-3">
-        <h2 className="text-lg font-bold text-ink">Architecture Summary</h2>
+        <h2 className="text-lg font-bold text-ink">{t.archSummaryTitle}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-ink-secondary">
           <div className="p-3.5 rounded-md bg-canvas border border-line">
             <p className="font-bold text-ink mb-1">Frontend</p>

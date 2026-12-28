@@ -148,16 +148,16 @@ export default function Dashboard() {
         <Card className="lg:col-span-2 flex flex-col gap-4" padding="p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-ink">National Crime Hotspot Distribution</h2>
+              <h2 className="text-base font-bold text-ink">{t.hotspotCardTitle}</h2>
               <p className="text-xs text-ink-secondary mt-0.5">
-                Circle area and color scale with empirical city record count (click any node to inspect).
+                {t.hotspotCardDesc}
               </p>
             </div>
             <Link
               to="/heatmap"
               className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline whitespace-nowrap"
             >
-              Full Map
+              {t.fullMap}
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
@@ -170,8 +170,8 @@ export default function Dashboard() {
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold text-ink">Offense Categories</h2>
-                <p className="text-xs text-ink-secondary mt-0.5">Normalized from source records</p>
+                <h2 className="text-base font-bold text-ink">{t.offenseTitle}</h2>
+                <p className="text-xs text-ink-secondary mt-0.5">{t.offenseDesc}</p>
               </div>
               <Badge tone="neutral">Live CSV</Badge>
             </div>
@@ -189,7 +189,7 @@ export default function Dashboard() {
             to="/analytics"
             className="inline-flex items-center justify-center gap-1.5 w-full py-2 text-xs font-semibold rounded-md border border-line-strong bg-canvas hover:bg-subtle text-ink transition-colors"
           >
-            Inspect Full Analytics &amp; ML Benchmarks
+            {t.inspectAnalytics}
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </Card>
@@ -200,25 +200,25 @@ export default function Dashboard() {
         <LiveReportsCard fallbackReports={reports} extStats={extStats} />
 
         <Card className="space-y-3" padding="p-5">
-          <h2 className="text-base font-bold text-ink">Statistical Transparency</h2>
+          <h2 className="text-base font-bold text-ink">{t.transparencyTitle}</h2>
           <p className="text-xs text-ink-secondary leading-relaxed">
-            This platform reports evaluated out-of-sample metrics without inflation. Because the underlying benchmark CSV assigns crime categories and timestamps uniformly, violent-share classification sits near baseline (ROC-AUC ~0.49), while daily city incident volume forecasting captures real geographic signal (R² ~0.43).
+            {t.transparencyBody}
           </p>
           <div className="pt-2 space-y-2 border-t border-line">
             <Link to="/ncrb" className="flex items-center justify-between py-2 px-3 rounded-md bg-accent-soft/60 hover:bg-accent-soft border border-accent/30 text-xs font-semibold text-ink transition-colors">
-              <span className="inline-flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-accent" /> Open NCRB District ML Forecasts</span>
+              <span className="inline-flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-accent" /> {t.quickNcrb}</span>
               <ArrowRight className="w-3.5 h-3.5 text-accent" />
             </Link>
             <Link to="/predict" className="flex items-center justify-between py-2 px-3 rounded-md bg-canvas hover:bg-subtle border border-line text-xs font-semibold text-ink transition-colors">
-              <span className="inline-flex items-center gap-2"><Compass className="w-4 h-4 text-accent" /> Check Neighborhood Risk</span>
+              <span className="inline-flex items-center gap-2"><Compass className="w-4 h-4 text-accent" /> {t.quickPredict}</span>
               <ArrowRight className="w-3.5 h-3.5 text-ink-muted" />
             </Link>
             <Link to="/heatmap" className="flex items-center justify-between py-2 px-3 rounded-md bg-canvas hover:bg-subtle border border-line text-xs font-semibold text-ink transition-colors">
-              <span className="inline-flex items-center gap-2"><MapIcon className="w-4 h-4 text-accent" /> Explore Geofence Layers</span>
+              <span className="inline-flex items-center gap-2"><MapIcon className="w-4 h-4 text-accent" /> {t.quickHeatmap}</span>
               <ArrowRight className="w-3.5 h-3.5 text-ink-muted" />
             </Link>
             <Link to="/about" className="flex items-center justify-between py-2 px-3 rounded-md bg-canvas hover:bg-subtle border border-line text-xs font-semibold text-ink transition-colors">
-              <span className="inline-flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-risk-low" /> Read Responsible AI Charter</span>
+              <span className="inline-flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-risk-low" /> {t.quickAbout}</span>
               <ArrowRight className="w-3.5 h-3.5 text-ink-muted" />
             </Link>
           </div>

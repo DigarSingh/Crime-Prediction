@@ -190,7 +190,7 @@
   font-size: 10px !important;
 }
 
-[data-theme='dark'] .leaflet-tile-pane {
+[data-theme='dark'] .osm-dark-filter .leaflet-tile-pane {
   filter: invert(0.92) hue-rotate(185deg) brightness(0.86) contrast(0.92) saturate(0.6);
 }
 

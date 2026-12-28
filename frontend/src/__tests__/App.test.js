@@ -4,6 +4,8 @@ import { describe, expect, test } from 'vitest';
 import { formatCoord, formatPercent, jsDayToPythonWeekday, sanitizeCsvCell } from '../utils/format';
 import { RiskMeter, StatCell } from '../components/ui';
 import { LanguageProvider, useLanguage } from '../context/LanguageContext';
+import { INDIAN_LANGUAGES } from '../i18n/languages';
+import { getTranslations } from '../i18n/translations';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
 
 describe('format utilities', () => {
@@ -95,5 +97,22 @@ describe('LanguageProvider', () => {
     expect(btn.textContent).toBe('en:Emergency 112');
     fireEvent.click(btn);
     expect(btn.textContent).toBe('hi:आपातकाल 112');
+  });
+
+  test('provides complete nav, page titles, and 5 helplines across all 10 Indian languages', () => {
+    expect(INDIAN_LANGUAGES).toHaveLength(10);
+    for (const lang of INDIAN_LANGUAGES) {
+      const tr = getTranslations(lang.code);
+      expect(tr.dashTitle).toBeTruthy();
+      expect(tr.hmTitle).toBeTruthy();
+      expect(tr.emTitle).toBeTruthy();
+      expect(tr.ncrbTitle).toBeTruthy();
+      expect(tr.aboutTitle).toBeTruthy();
+      expect(tr.helplines).toHaveLength(5);
+      expect(tr.nav['/']).toBeTruthy();
+      expect(tr.nav['/emergency']).toBeTruthy();
+      expect(tr.mapLocateMe).toBeTruthy();
+      expect(tr.mapLayers).toBeTruthy();
+    }
   });
 });

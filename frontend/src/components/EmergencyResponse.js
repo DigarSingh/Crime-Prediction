@@ -28,7 +28,7 @@ const INCIDENT_TYPES = [
 
 export default function EmergencyResponse() {
   const { notify } = useToast();
-  const { lang, toggleLang, t } = useLanguage();
+  const { lang, languages, setLang, t } = useLanguage();
   const [coords, setCoords] = useState(null);
   const [coordSource, setCoordSource] = useState('requesting');
   const [stations, setStations] = useState([]);
@@ -189,10 +189,21 @@ export default function EmergencyResponse() {
         description={t.emDesc}
         actions={
           <>
-            <Button variant="secondary" size="md" onClick={toggleLang} aria-label="Switch Emergency Language">
-              <Languages className="w-4 h-4" />
-              {lang === 'en' ? 'हिंदी' : 'English'}
-            </Button>
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-line-strong bg-surface text-xs font-semibold text-ink">
+              <Languages className="w-4 h-4 text-accent" />
+              <select
+                value={lang}
+                onChange={(e) => setLang(e.target.value)}
+                aria-label={t.languageLabel || 'Language'}
+                className="bg-transparent text-ink focus:outline-none"
+              >
+                {languages.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.native}
+                  </option>
+                ))}
+              </select>
+            </label>
             <Button variant="danger" size="lg" onClick={() => triggerSosLog()}>
               <Siren className="w-4 h-4" />
               {t.logSos}

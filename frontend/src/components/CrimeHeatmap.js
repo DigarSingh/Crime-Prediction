@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer } from 'react-leaflet';
 import { Crosshair, Layers, Navigation, Route, Search } from 'lucide-react';
 import { api, extractErrorMessage } from '../api/client';
@@ -6,7 +6,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { fetchNeonReports, isNeonFunctionEnabled } from '../lib/neon';
 import { formatCoord, formatNumber, formatTimestamp } from '../utils/format';
-import { createMarkerIcon, getTileConfig, MapViewSync } from './MapHelpers';
+import { createMarkerIcon, getTileConfig, MapControls, MapViewSync } from './MapHelpers';
 import { Badge, Button, Card, ErrorState, PageHeader, Skeleton } from './ui';
 
 const REGION_PRESETS = [
@@ -35,21 +35,26 @@ const ROUTE_PRESETS = [
 export default function CrimeHeatmap({ fullPage = false }) {
   const { theme } = useTheme();
   const { t } = useLanguage();
+  const mapWrapRef = useRef(null);
   const [hotspots, setHotspots] = useState([]);
   const [geofences, setGeofences] = useState([]);
   const [reports, setReports] = useState([]);
+  const [stations, setStations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const [view, setView] = useState({ center: [22.5937, 78.9629], zoom: 5 });
+  const [basemap, setBasemap] = useState('street');
   const [region, setRegion] = useState('All India');
   const [riskFilter, setRiskFilter] = useState('ALL');
   const [query, setQuery] = useState('');
   const [showGeofences, setShowGeofences] = useState(true);
   const [showReports, setShowReports] = useState(true);
+  const [showStations, setShowStations] = useState(false);
   const [includePending, setIncludePending] = useState(false);
   const [selected, setSelected] = useState(null);
   const [userPos, setUserPos] = useState(null);
+  const [userAcc, setUserAcc] = useState(null);
 
   // Safe Route Planner state (uses existing backend /api/safe-route)
   const [originLabel, setOriginLabel] = useState(ROUTE_PRESETS[2].label);
@@ -62,14 +67,16 @@ export default function CrimeHeatmap({ fullPage = false }) {
     setLoading(true);
     setError(null);
     try {
-      const [hsRes, gfRes, repRes] = await Promise.all([
+      const [hsRes, gfRes, repRes, stRes] = await Promise.all([
         api.get('/hotspots'),
         api.get('/geofences'),
         api.get('/api/user-reports?limit=100'),
+        api.get('/api/police-stations').catch(() => ({ data: { stations: [] } })),
       ]);
       setHotspots(hsRes.data?.hotspots || []);
       setGeofences(gfRes.data?.geofences || []);
       setReports(repRes.data?.reports || []);
+      setStations(stRes.data?.stations || []);
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -101,7 +108,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
     };
   }, [fullPage]);
 
-  const tile = getTileConfig(theme);
+  const tile = getTileConfig(theme, basemap);
 
   const filteredHotspots = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -189,6 +196,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
       repHigh: createMarkerIcon('#be3422', '!', 22),
       repMed: createMarkerIcon('#a9660e', 'R', 20),
       repLow: createMarkerIcon('#186954', 'R', 20),
+      station: createMarkerIcon('#175c76', 'PS', 22),
     }),
     []
   );
@@ -197,27 +205,90 @@ export default function CrimeHeatmap({ fullPage = false }) {
     return <Skeleton className={fullPage ? 'h-[600px] w-full' : 'h-full min-h-[300px] w-full'} />;
   }
 
-  const mapBox = (
-    <MapContainer
-      center={view.center}
-      zoom={view.zoom}
-      scrollWheelZoom={fullPage}
-      style={{ height: '100%', width: '100%' }}
-      aria-label="Interactive crime hotspot map"
-    >
-      <TileLayer url={tile.url} attribution={tile.attribution} />
-      <MapViewSync center={view.center} zoom={view.zoom} />
-
-      {userPos && (
-        <Marker position={userPos} icon={icons.user}>
-          <Popup>
-            <div className="text-xs">
-              <p className="font-bold">Your Current Location</p>
-              <p className="font-mono mt-0.5">{formatCoord(userPos[0])}, {formatCoord(userPos[1])}</p>
-            </div>
-          </Popup>
-        </Marker>
+  const mapOverlays = (
+    <div className="flex flex-col gap-1.5 text-[11px] text-ink-secondary">
+      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+        <input type="checkbox" checked={showGeofences} onChange={(e) => setShowGeofences(e.target.checked)} className="rounded border-line-strong" />
+        {t.layerGeofences} ({geofences.length})
+      </label>
+      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+        <input type="checkbox" checked={showReports} onChange={(e) => setShowReports(e.target.checked)} className="rounded border-line-strong" />
+        {t.layerVerifiedReports} ({verifiedCount})
+      </label>
+      {showReports && (
+        <label className="inline-flex items-center gap-1.5 cursor-pointer text-ink-muted pl-4">
+          <input type="checkbox" checked={includePending} onChange={(e) => setIncludePending(e.target.checked)} className="rounded border-line-strong" />
+          {t.layerIncludePending}
+        </label>
       )}
+      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+        <input type="checkbox" checked={showStations} onChange={(e) => setShowStations(e.target.checked)} className="rounded border-line-strong" />
+        {t.layerPoliceStations} ({stations.length})
+      </label>
+    </div>
+  );
+
+  const mapBox = (
+    <div
+      ref={mapWrapRef}
+      className={`w-full h-full relative ${tile.useDarkFilter ? 'osm-dark-filter' : ''}`}
+    >
+      <MapContainer
+        center={view.center}
+        zoom={view.zoom}
+        zoomControl={false}
+        scrollWheelZoom={true}
+        style={{ height: '100%', width: '100%' }}
+        aria-label="Interactive crime hotspot map"
+      >
+        <TileLayer key={basemap} url={tile.url} attribution={tile.attribution} />
+        <MapViewSync center={view.center} zoom={view.zoom} />
+        <MapControls
+          basemap={basemap}
+          onBasemapChange={setBasemap}
+          defaultCenter={[22.5937, 78.9629]}
+          defaultZoom={5}
+          onLocate={(pt) => {
+            setUserPos([pt.lat, pt.lng]);
+            setUserAcc(pt.accuracy || null);
+          }}
+          overlays={mapOverlays}
+          showFullscreen={true}
+          containerRef={mapWrapRef}
+        />
+
+        {userPos && (
+          <>
+            {userAcc > 0 && (
+              <Circle
+                center={userPos}
+                radius={Math.min(userAcc, 5000)}
+                pathOptions={{ color: '#175c76', fillColor: '#175c76', fillOpacity: 0.12, weight: 1 }}
+              />
+            )}
+            <Marker position={userPos} icon={icons.user}>
+              <Popup>
+                <div className="text-xs">
+                  <p className="font-bold">Your Current Location</p>
+                  <p className="font-mono mt-0.5">{formatCoord(userPos[0])}, {formatCoord(userPos[1])}</p>
+                </div>
+              </Popup>
+            </Marker>
+          </>
+        )}
+
+        {showStations &&
+          stations.map((st) => (
+            <Marker key={`st-${st.id || st.name}`} position={[st.latitude, st.longitude]} icon={icons.station}>
+              <Popup>
+                <div className="text-xs space-y-0.5 min-w-[170px]">
+                  <p className="font-bold">{st.name}</p>
+                  <p>{st.city}</p>
+                  <p className="font-mono">{st.phone}</p>
+                </div>
+              </Popup>
+            </Marker>
+          ))}
 
       {showGeofences &&
         geofences.map((gf) => (
@@ -321,7 +392,8 @@ export default function CrimeHeatmap({ fullPage = false }) {
             </Marker>
           );
         })}
-    </MapContainer>
+      </MapContainer>
+    </div>
   );
 
   if (!fullPage) {
@@ -343,7 +415,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
         actions={
           <Button variant="secondary" size="sm" onClick={locateMe}>
             <Crosshair className="w-3.5 h-3.5" />
-            Center on Me
+            {t.centerOnMe}
           </Button>
         }
       />
@@ -355,7 +427,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2">
             <label htmlFor="heatmap-region" className="text-xs font-semibold text-ink-secondary">
-              Region
+              {t.regionLabel}
             </label>
             <select
               id="heatmap-region"
@@ -381,7 +453,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
                     : 'bg-canvas text-ink-secondary border-line hover:bg-subtle'
                 }`}
               >
-                {lvl === 'ALL' ? 'All' : lvl.replace(' Risk', '')}
+                {lvl === 'ALL' ? t.allLabel : lvl.replace(' Risk', '')}
               </button>
             ))}
           </div>
@@ -389,7 +461,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
 
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <span className="inline-flex items-center gap-1.5 text-ink-secondary font-semibold">
-            <Layers className="w-3.5 h-3.5" /> Layers:
+            <Layers className="w-3.5 h-3.5" /> {t.mapLayers}:
           </span>
           <label className="inline-flex items-center gap-1.5 cursor-pointer text-ink-secondary">
             <input
@@ -398,7 +470,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
               onChange={(e) => setShowGeofences(e.target.checked)}
               className="rounded border-line-strong"
             />
-            Geofences ({geofences.length})
+            {t.layerGeofences} ({geofences.length})
           </label>
           <label className="inline-flex items-center gap-1.5 cursor-pointer text-ink-secondary">
             <input
@@ -407,7 +479,16 @@ export default function CrimeHeatmap({ fullPage = false }) {
               onChange={(e) => setShowReports(e.target.checked)}
               className="rounded border-line-strong"
             />
-            Verified Reports ({verifiedCount})
+            {t.layerVerifiedReports} ({verifiedCount})
+          </label>
+          <label className="inline-flex items-center gap-1.5 cursor-pointer text-ink-secondary">
+            <input
+              type="checkbox"
+              checked={showStations}
+              onChange={(e) => setShowStations(e.target.checked)}
+              className="rounded border-line-strong"
+            />
+            {t.layerPoliceStations} ({stations.length})
           </label>
           {showReports && (
             <label className="inline-flex items-center gap-1.5 cursor-pointer text-ink-muted">
@@ -417,7 +498,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
                 onChange={(e) => setIncludePending(e.target.checked)}
                 className="rounded border-line-strong"
               />
-              Include pending
+              {t.layerIncludePending}
             </label>
           )}
         </div>
@@ -428,7 +509,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
         <form onSubmit={computeSafeRoute} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           <div className="md:col-span-4">
             <label htmlFor="route-origin" className="block text-[11px] font-semibold text-ink-secondary mb-1">
-              Route Origin
+              {t.routeOrigin}
             </label>
             <select
               id="route-origin"
@@ -443,7 +524,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
           </div>
           <div className="md:col-span-4">
             <label htmlFor="route-dest" className="block text-[11px] font-semibold text-ink-secondary mb-1">
-              Route Destination
+              {t.routeDestination}
             </label>
             <select
               id="route-dest"
@@ -459,11 +540,11 @@ export default function CrimeHeatmap({ fullPage = false }) {
           <div className="md:col-span-4 flex items-center gap-2">
             <Button type="submit" size="sm" className="flex-1" disabled={routeLoading}>
               <Navigation className="w-3.5 h-3.5" />
-              {routeLoading ? 'Scoring corridors...' : 'Compare Safe Routes'}
+              {routeLoading ? t.scoringCorridors : t.compareSafeRoutes}
             </Button>
             {routeResult && (
               <Button variant="secondary" size="sm" onClick={() => setRouteResult(null)}>
-                Clear
+                {t.clear}
               </Button>
             )}
           </div>
@@ -517,7 +598,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter cities or states..."
+              placeholder={t.filterCitiesPlaceholder}
               aria-label="Filter hotspot cities"
               className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink placeholder:text-ink-muted"
             />
@@ -527,9 +608,9 @@ export default function CrimeHeatmap({ fullPage = false }) {
             <table className="w-full text-left text-xs">
               <thead className="bg-subtle text-ink-secondary font-semibold sticky top-0 border-b border-line">
                 <tr>
-                  <th className="py-2 px-2.5">City</th>
-                  <th className="py-2 px-2.5 text-right">Records</th>
-                  <th className="py-2 px-2.5 text-right">Tier</th>
+                  <th className="py-2 px-2.5">{t.tblCity}</th>
+                  <th className="py-2 px-2.5 text-right">{t.tblRecords}</th>
+                  <th className="py-2 px-2.5 text-right">{t.tblTier}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">

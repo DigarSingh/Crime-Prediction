@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Bookmark, Clock, Database, LogIn, LogOut, Sparkles, Trash2 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import {
   addWatchlistItem,
   deleteWatchlistItem,
@@ -16,6 +17,7 @@ import {
 import { Badge, Button, Card } from './ui';
 
 export default function NeonServicesCard() {
+  const { t } = useLanguage();
   const [health, setHealth] = useState(null);
   const [aiStatus, setAiStatus] = useState(null);
   const [sessionUser, setSessionUser] = useState(null);
@@ -183,7 +185,7 @@ export default function NeonServicesCard() {
     <Card padding="p-6" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold text-ink inline-flex items-center gap-2">
-          <Database className="w-5 h-5 text-accent" /> Neon Cloud Platform
+          <Database className="w-5 h-5 text-accent" /> {t.neonTitle}
         </h2>
         <div className="flex flex-wrap gap-1.5">
           <Badge
@@ -273,14 +275,14 @@ export default function NeonServicesCard() {
                     onClick={() => { setAuthMode('signin'); setAuthMsg(''); }}
                     className={`px-2 py-0.5 rounded ${authMode === 'signin' ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:text-ink'}`}
                   >
-                    Sign in
+                    {t.signIn}
                   </button>
                   <button
                     type="button"
                     onClick={() => { setAuthMode('signup'); setAuthMsg(''); }}
                     className={`px-2 py-0.5 rounded ${authMode === 'signup' ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:text-ink'}`}
                   >
-                    Create account
+                    {t.createAccount}
                   </button>
                 </div>
                 {authMode === 'signup' && (
@@ -370,7 +372,7 @@ export default function NeonServicesCard() {
       {sessionUser && (
         <div className="pt-3 border-t border-line space-y-2.5">
           <h3 className="text-sm font-bold text-ink inline-flex items-center gap-1.5">
-            <Bookmark className="w-4 h-4 text-accent" /> Saved Watchlist (Cross-Device)
+            <Bookmark className="w-4 h-4 text-accent" /> {t.watchlistTitle}
           </h3>
           <form onSubmit={handleAddWatch} className="flex gap-2">
             <input
@@ -410,7 +412,7 @@ export default function NeonServicesCard() {
       {isNeonFunctionEnabled && (
         <div className="pt-3 border-t border-line space-y-1.5 text-xs">
           <h3 className="text-sm font-bold text-ink inline-flex items-center gap-1.5">
-            <Clock className="w-4 h-4 text-accent" /> Weekly Safety Digests
+            <Clock className="w-4 h-4 text-accent" /> {t.digestsTitle}
           </h3>
           {digests.length === 0 ? (
             <p className="text-[11px] text-ink-muted">
