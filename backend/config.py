@@ -91,6 +91,10 @@ class Config:
     RATE_LIMIT_UPLOAD_PER_MIN = int(os.getenv("RATE_LIMIT_UPLOAD_PER_MIN", "10"))
     RATE_LIMIT_SOS_PER_MIN = int(os.getenv("RATE_LIMIT_SOS_PER_MIN", "20"))
 
+    # Optional cloud artifact fetch for deployments without gitignored .pkl on disk
+    ENSEMBLE_MODEL_URL = os.getenv("ENSEMBLE_MODEL_URL", "").strip()
+    ENSEMBLE_MODEL_SHA256 = os.getenv("ENSEMBLE_MODEL_SHA256", "").strip().lower()
+
     # Data pipeline & update intervals (seconds)
     ENABLE_DATA_PIPELINE = _parse_bool(os.getenv("ENABLE_DATA_PIPELINE"), default=True)
     ENABLE_EXTERNAL_GEOCODER = _parse_bool(os.getenv("ENABLE_EXTERNAL_GEOCODER"), default=True)

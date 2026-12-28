@@ -29,6 +29,10 @@ services:
         sync: false
       - key: NEWSAPI_KEY
         sync: false
+      - key: ENSEMBLE_MODEL_URL
+        sync: false
+      - key: ENSEMBLE_MODEL_SHA256
+        sync: false
 
 databases:
   - name: crimesafe-db

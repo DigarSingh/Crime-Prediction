@@ -121,16 +121,25 @@ npm start                                # http://127.0.0.1:3000
 
 ---
 
-## Docker Production Deployment
+## Docker & Cloud Production Deployment
 
+### Local Docker Compose
 ```bash
 cp .env.example .env
 # Edit .env: set strong POSTGRES_PASSWORD, SECRET_KEY, and ADMIN_PASSWORD_HASH
 docker compose up --build -d
 ```
 
-- Frontend (Nginx): `http://localhost:3000`
-- Backend (Gunicorn + PostgreSQL): `http://localhost:5000/api/health`
+- Frontend (Nginx + Vite `dist/`): `http://127.0.0.1:3000` (`74.9 MB`)
+- Backend (Gunicorn + `xgboost-cpu` + PostgreSQL 16): `http://127.0.0.1:5000/api/health` (`940 MB`)
+
+### Cloud Hosting (Vercel + Render)
+- **Frontend:** Import `frontend/` into Vercel (configured via `frontend/vercel.json`) and set `VITE_API_URL` to your deployed backend URL.
+- **Backend + PostgreSQL:** Deploy `render.yaml` Blueprint on Render; set `CORS_ORIGINS` (your Vercel URL) and `ADMIN_PASSWORD_HASH` (via `werkzeug.security.generate_password_hash`).
+- **Cloud Model Bundle (`ncrb_hybrid_ensemble.pkl`):** Upload `backend/models/ncrb_hybrid_ensemble.pkl` (`29.1 MB`, gitignored) to a GitHub Release or HTTPS object store, then set:
+  - `ENSEMBLE_MODEL_URL=https://.../ncrb_hybrid_ensemble.pkl`
+  - `ENSEMBLE_MODEL_SHA256=f007e7b7f34151b9eceb07f5a958cbd968b325ae35fc19bb5b48fa6bd3c60a8a`
+  - Startup downloads over HTTPS with a 100 MB cap and verifies SHA-256 before unpickling (CSV analytics stay online even if omitted).
 
 ---
 
