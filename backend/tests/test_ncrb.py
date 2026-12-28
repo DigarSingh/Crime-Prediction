@@ -119,6 +119,33 @@ class TestNCRBIntegration:
         assert client.post("/api/ncrb/predict", json={"state_code": sc, "district_code": dc, "custom_lag1_total": -10}).status_code == 400
         assert client.post("/api/ncrb/predict", json={"state_code": 9999, "district_code": 9999}).status_code == 404
 
+    def test_ensemble_downloader_rejects_http_and_bad_sha256(self, tmp_path, monkeypatch):
+        from app_pkg.ncrb_service import _ensure_ensemble_artifact
+
+        dest = tmp_path / "ncrb_hybrid_ensemble.pkl"
+        assert _ensure_ensemble_artifact(dest, url="http://example.com/model.pkl") is False
+        assert not dest.exists()
+
+        class _FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def raise_for_status(self):
+                return None
+
+            def iter_content(self, chunk_size=1024):
+                yield b"tampered-bytes"
+
+        import app_pkg.ncrb_service as ns
+
+        monkeypatch.setattr(ns.requests, "get", lambda *a, **kw: _FakeResp())
+        assert _ensure_ensemble_artifact(dest, url="https://example.com/m.pkl", expected_sha256="0" * 64) is False
+        assert not dest.exists()
+        assert not dest.with_suffix(".pkl.part").exists()
+
     def test_ncrb_historical_2001_2014(self, client):
         h = client.get("/api/ncrb/historical").get_json()
         assert h["available"] is True

@@ -6,9 +6,12 @@ IPC trends, and leak-free ML 2023 forecasts with 90% prediction intervals.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
 import math
+import os
 import re
 import threading
 import time
@@ -18,6 +21,7 @@ from typing import Any
 import joblib
 import numpy as np
 import pandas as pd
+import requests
 
 from config import Config
 from train_hybrid_ensemble import (
@@ -56,6 +60,50 @@ CITY_DISTRICT_ALIASES: dict[str, str] = {
 
 def _canon(value: str | None) -> str:
     return re.sub(r"[^a-z0-9]", "", str(value or "").lower())
+
+
+def _ensure_ensemble_artifact(eb_path: Path, url: str | None = None, expected_sha256: str | None = None) -> bool:
+    """Download missing ensemble artifact over HTTPS with hard size cap and optional SHA-256 verification."""
+    if eb_path.exists():
+        return True
+    src_url = (url if url is not None else Config.ENSEMBLE_MODEL_URL).strip()
+    if not src_url:
+        return False
+    if not src_url.lower().startswith("https://"):
+        logger.warning("Refusing non-HTTPS ENSEMBLE_MODEL_URL: %s", src_url)
+        return False
+
+    expected = (expected_sha256 if expected_sha256 is not None else Config.ENSEMBLE_MODEL_SHA256).strip().lower()
+    max_bytes = 100 * 1024 * 1024
+    eb_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = eb_path.with_suffix(".pkl.part")
+
+    try:
+        logger.info("Downloading NCRB hybrid ensemble artifact from configured HTTPS URL...")
+        sha = hashlib.sha256()
+        written = 0
+        with requests.get(src_url, stream=True, timeout=60) as resp:
+            resp.raise_for_status()
+            with open(tmp_path, "wb") as fh:
+                for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                    if not chunk:
+                        continue
+                    written += len(chunk)
+                    if written > max_bytes:
+                        raise ValueError("Ensemble download exceeded 100 MB safety limit.")
+                    sha.update(chunk)
+                    fh.write(chunk)
+        digest = sha.hexdigest().lower()
+        if expected and not hmac.compare_digest(digest, expected):
+            raise ValueError(f"Ensemble SHA-256 mismatch (got {digest[:12]}..., expected {expected[:12]}...).")
+        os.replace(tmp_path, eb_path)
+        logger.info("Downloaded verified NCRB hybrid ensemble artifact (%d bytes, sha256=%s...).", written, digest[:12])
+        return True
+    except Exception as exc:
+        logger.warning("Failed downloading ensemble artifact: %s", exc)
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        return False
 
 
 class NCRBService:
@@ -101,6 +149,8 @@ class NCRBService:
                 if em_path.exists():
                     with open(em_path, "r", encoding="utf-8") as fh:
                         self.ensemble_report = json.load(fh)
+                if not eb_path.exists():
+                    _ensure_ensemble_artifact(eb_path)
                 if eb_path.exists():
                     try:
                         self.ensemble_bundle = joblib.load(eb_path)
