@@ -318,7 +318,13 @@ export default function NCRBIntelligence() {
               <h2 className="text-sm font-bold text-ink">National Trend (2017–2022 Actual → 2023 Ensemble Forecast)</h2>
               <p className="text-xs text-ink-secondary">Summed across {summary?.states_count ?? 36} states/UTs (25 official categories)</p>
             </div>
-            <Badge tone="low" className="whitespace-nowrap shrink-0">2023: {summary?.yoy_2022_2023_pct >= 0 ? '+' : ''}{summary?.yoy_2022_2023_pct ?? 0}%</Badge>
+            {summary?.yoy_2022_2023_pct != null ? (
+              <Badge tone="low" className="whitespace-nowrap shrink-0">
+                2023: {summary.yoy_2022_2023_pct >= 0 ? '+' : ''}{summary.yoy_2022_2023_pct}%
+              </Badge>
+            ) : (
+              <Skeleton className="h-5 w-20 shrink-0" />
+            )}
           </div>
           <div className="h-64">
             {overview?.yearly_series ? (

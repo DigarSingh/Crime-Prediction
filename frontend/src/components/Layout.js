@@ -109,22 +109,24 @@ export default function Layout({ children }) {
           <span>{t.emergencyBtn}</span>
         </button>
 
-        <div className="flex items-center justify-between px-2 py-1 text-xs text-[#9fb3bd]">
-          <span className="inline-flex items-center gap-2">
+        <div className="px-2 pt-1 space-y-2 text-xs text-[#9fb3bd]">
+          <div className="flex items-center gap-2 min-w-0">
             <span
-              className={`w-2 h-2 rounded-full ${
+              className={`w-2 h-2 rounded-full shrink-0 ${
                 apiOnline === true ? 'bg-[#44ba99]' : apiOnline === false ? 'bg-[#f06a56]' : 'bg-[#e6a844]'
               }`}
               aria-hidden="true"
             />
-            {apiOnline === true ? t.apiOnline : apiOnline === false ? t.apiOffline : t.apiChecking}
-          </span>
-          <div className="flex items-center gap-1.5">
+            <span className="truncate">
+              {apiOnline === true ? t.apiOnline : apiOnline === false ? t.apiOffline : t.apiChecking}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
             <select
               value={lang}
               onChange={(e) => setLang(e.target.value)}
               aria-label={t.languageLabel || 'Language'}
-              className="bg-[#19313d] text-[#d8e4e8] border border-white/15 rounded px-1.5 py-0.5 text-[11px] font-medium focus:outline-none focus:ring-1 focus:ring-[#4aa3c4] max-w-[92px]"
+              className="flex-1 min-w-0 bg-[#19313d] text-[#d8e4e8] border border-white/15 rounded px-2 py-1 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-[#4aa3c4]"
             >
               {languages.map((l) => (
                 <option key={l.code} value={l.code} className="bg-[#11222b] text-white">
@@ -136,7 +138,7 @@ export default function Layout({ children }) {
               type="button"
               onClick={toggleTheme}
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              className="inline-flex items-center gap-1 px-1.5 py-1 rounded hover:bg-[#19313d] text-[#d8e4e8] transition-colors"
+              className="shrink-0 inline-flex items-center justify-center p-1.5 rounded hover:bg-[#19313d] text-[#d8e4e8] transition-colors border border-white/10"
             >
               {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>

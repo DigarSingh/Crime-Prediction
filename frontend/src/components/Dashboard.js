@@ -173,7 +173,7 @@ export default function Dashboard() {
                 <h2 className="text-base font-bold text-ink">{t.offenseTitle}</h2>
                 <p className="text-xs text-ink-secondary mt-0.5">{t.offenseDesc}</p>
               </div>
-              <Badge tone="neutral">Live CSV</Badge>
+              <Badge tone="neutral" className="whitespace-nowrap shrink-0">Live CSV</Badge>
             </div>
             {loading ? (
               <Skeleton className="h-60 w-full" />
