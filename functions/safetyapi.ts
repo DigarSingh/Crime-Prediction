@@ -1,4 +1,5 @@
 import { attachDatabasePool } from "@neon/functions";
+import { parseTriggerDelivery } from "@neon/functions/triggers";
 import { createRealtime, rawSql } from "@neon/realtime/server";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { Pool } from "pg";
@@ -321,7 +322,36 @@ export default async function safetyapi(req: Request): Promise<Response> {
 
     if (req.method === "GET" && path === "/stations") {
       const city = (url.searchParams.get("city") ?? "").trim().slice(0, 80);
+      const q = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
       const limit = clampLimit(url.searchParams.get("limit"), 20, 50);
+      if (q) {
+        const result = await pool.query(
+          `SELECT id, name, city, latitude, longitude, address, phone, cug_mobile,
+                  officer_in_charge, total_officers, rating, open_now, facilities,
+                  ts_rank_cd(
+                    to_tsvector('english', coalesce(name, '') || ' ' || coalesce(city, '') || ' ' || coalesce(address, '') || ' ' || coalesce(officer_in_charge, '') || ' ' || coalesce(facilities::text, '')),
+                    websearch_to_tsquery('english', $1)
+                  ) AS rank
+           FROM police_stations
+           WHERE ($2 = '' OR city ILIKE $3)
+             AND (
+               to_tsvector('english', coalesce(name, '') || ' ' || coalesce(city, '') || ' ' || coalesce(address, '') || ' ' || coalesce(officer_in_charge, '') || ' ' || coalesce(facilities::text, ''))
+               @@ websearch_to_tsquery('english', $1)
+               OR name ILIKE $4
+               OR city ILIKE $4
+               OR address ILIKE $4
+               OR facilities::text ILIKE $4
+             )
+           ORDER BY rank DESC, city ASC, name ASC
+           LIMIT $5`,
+          [q, city, `%${city}%`, `%${q}%`, limit]
+        );
+        return jsonResponse(req, {
+          success: true,
+          count: result.rows.length,
+          stations: result.rows,
+        });
+      }
       const result = city
         ? await pool.query(
             `SELECT id, name, city, latitude, longitude, address, phone, cug_mobile,
@@ -349,17 +379,158 @@ export default async function safetyapi(req: Request): Promise<Response> {
 
     if (req.method === "GET" && path === "/reports") {
       const limit = clampLimit(url.searchParams.get("limit"), 20, 50);
-      const result = await pool.query<PublicIncidentRow>(
-        `SELECT id, incident_type, severity, city, locality, status, verified, created_at
-         FROM incident_reports
-         ORDER BY created_at DESC
-         LIMIT $1`,
-        [limit]
-      );
+      const statusParam = (url.searchParams.get("status") ?? "").trim().toUpperCase();
+      const validStatus = ["PENDING", "VERIFIED", "DISMISSED"].includes(statusParam)
+        ? statusParam
+        : null;
+      const includeCoords = url.searchParams.get("includeCoords") === "1";
+      const cols = includeCoords
+        ? "id, latitude, longitude, incident_type, description, severity, city, locality, status, verified, created_at"
+        : "id, incident_type, severity, city, locality, status, verified, created_at";
+      const result = validStatus
+        ? await pool.query(
+            `SELECT ${cols} FROM incident_reports WHERE status = $1 ORDER BY created_at DESC LIMIT $2`,
+            [validStatus, limit]
+          )
+        : await pool.query(
+            `SELECT ${cols} FROM incident_reports ORDER BY created_at DESC LIMIT $1`,
+            [limit]
+          );
       return jsonResponse(req, {
         success: true,
         count: result.rows.length,
         reports: result.rows,
+      });
+    }
+
+    if (req.method === "GET" && path === "/watchlist") {
+      const user = await verifyNeonUser(req);
+      if (!user) {
+        return jsonResponse(req, { success: false, error: "Sign in with Neon Auth required." }, 401);
+      }
+      const result = await pool.query(
+        `SELECT id, label, city, state, state_code, district_code, latitude, longitude, created_at
+         FROM citizen_watchlist
+         WHERE user_id = $1
+         ORDER BY created_at DESC
+         LIMIT 50`,
+        [user.id]
+      );
+      return jsonResponse(req, { success: true, count: result.rows.length, items: result.rows });
+    }
+
+    if (req.method === "POST" && path === "/watchlist") {
+      const user = await verifyNeonUser(req);
+      if (!user) {
+        return jsonResponse(req, { success: false, error: "Sign in with Neon Auth required." }, 401);
+      }
+      let payload: Record<string, unknown> = {};
+      try {
+        payload = (await req.json()) as Record<string, unknown>;
+      } catch {
+        return jsonResponse(req, { success: false, error: "Invalid JSON body." }, 400);
+      }
+      const label = String(payload.label ?? "").trim().slice(0, 140);
+      if (!label) {
+        return jsonResponse(req, { success: false, error: "Label is required." }, 400);
+      }
+      const city = payload.city ? String(payload.city).trim().slice(0, 100) : null;
+      const state = payload.state ? String(payload.state).trim().slice(0, 100) : null;
+      const stateCode = Number.isInteger(payload.state_code) ? Number(payload.state_code) : null;
+      const districtCode = Number.isInteger(payload.district_code) ? Number(payload.district_code) : null;
+      const lat = typeof payload.latitude === "number" && Number.isFinite(payload.latitude) ? payload.latitude : null;
+      const lon = typeof payload.longitude === "number" && Number.isFinite(payload.longitude) ? payload.longitude : null;
+      const ins = await pool.query(
+        `INSERT INTO citizen_watchlist (user_id, label, city, state, state_code, district_code, latitude, longitude)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, label, city, state, state_code, district_code, latitude, longitude, created_at`,
+        [user.id, label, city, state, stateCode, districtCode, lat, lon]
+      );
+      return jsonResponse(req, { success: true, item: ins.rows[0] }, 201);
+    }
+
+    if (req.method === "DELETE" && path.startsWith("/watchlist/")) {
+      const user = await verifyNeonUser(req);
+      if (!user) {
+        return jsonResponse(req, { success: false, error: "Sign in with Neon Auth required." }, 401);
+      }
+      const itemId = Number.parseInt(path.slice("/watchlist/".length), 10);
+      if (!Number.isInteger(itemId) || itemId < 1) {
+        return jsonResponse(req, { success: false, error: "Invalid watchlist item id." }, 400);
+      }
+      const del = await pool.query(
+        "DELETE FROM citizen_watchlist WHERE id = $1 AND user_id = $2 RETURNING id",
+        [itemId, user.id]
+      );
+      if (del.rowCount === 0) {
+        return jsonResponse(req, { success: false, error: "Watchlist item not found." }, 404);
+      }
+      return jsonResponse(req, { success: true, deleted_id: itemId });
+    }
+
+    if (req.method === "GET" && path === "/digests") {
+      const limit = clampLimit(url.searchParams.get("limit"), 10, 24);
+      const result = await pool.query(
+        `SELECT id, scheduled_at, total_reports, pending_reports, verified_reports,
+                active_sos, predictions_count, summary_json, created_at
+         FROM safety_digests
+         ORDER BY scheduled_at DESC
+         LIMIT $1`,
+        [limit]
+      );
+      return jsonResponse(req, { success: true, count: result.rows.length, digests: result.rows });
+    }
+
+    if (req.method === "POST" && path === "/cron/weekly-digest") {
+      const parsed = await parseTriggerDelivery(req);
+      if (!parsed.ok) {
+        const status = parsed.error === "invalid_body" ? 400 : 401;
+        return jsonResponse(req, { success: false, error: parsed.error }, status);
+      }
+      if (parsed.invocation.type !== "schedule") {
+        return jsonResponse(req, { success: false, error: "Unsupported trigger type." }, 400);
+      }
+      const invId = parsed.invocation.invocationId;
+      const scheduledAt = parsed.invocation.data.scheduledAt || new Date().toISOString();
+      const repCounts = await pool.query<{ total: number; pending: number; verified: number }>(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending,
+                COUNT(*) FILTER (WHERE status = 'VERIFIED')::int AS verified
+         FROM incident_reports`
+      );
+      const sosRes = await pool.query<{ active: number }>(
+        "SELECT COUNT(*)::int AS active FROM sos_alerts WHERE status = 'ACTIVE'"
+      );
+      const predRes = await pool.query<{ total: number }>(
+        "SELECT COUNT(*)::int AS total FROM prediction_history"
+      );
+      const rc = repCounts.rows[0] ?? { total: 0, pending: 0, verified: 0 };
+      const summary = {
+        trigger_name: parsed.invocation.trigger.name,
+        generated_at: new Date().toISOString(),
+        reports_breakdown: rc,
+      };
+      const ins = await pool.query(
+        `INSERT INTO safety_digests (invocation_id, scheduled_at, total_reports, pending_reports, verified_reports, active_sos, predictions_count, summary_json)
+         VALUES ($1, $2::timestamptz, $3, $4, $5, $6, $7, $8::json)
+         ON CONFLICT (invocation_id) DO NOTHING
+         RETURNING id, scheduled_at`,
+        [
+          invId,
+          scheduledAt,
+          rc.total,
+          rc.pending,
+          rc.verified,
+          sosRes.rows[0]?.active ?? 0,
+          predRes.rows[0]?.total ?? 0,
+          JSON.stringify(summary),
+        ]
+      );
+      return jsonResponse(req, {
+        success: true,
+        duplicate: ins.rowCount === 0,
+        digest_id: ins.rows[0]?.id ?? null,
+        summary,
       });
     }
 
@@ -433,6 +604,20 @@ export default async function safetyapi(req: Request): Promise<Response> {
       const focus =
         String(payload.focus ?? "general situational safety").trim().slice(0, 140) ||
         "general situational safety";
+      const lang = payload.lang === "hi" ? "hi" : "en";
+      const riskTier = payload.riskTier ? String(payload.riskTier).trim().slice(0, 20) : null;
+      const forecastTotal =
+        typeof payload.forecastTotal === "number" && Number.isFinite(payload.forecastTotal)
+          ? Math.round(payload.forecastTotal)
+          : null;
+      const low90 =
+        typeof payload.low90 === "number" && Number.isFinite(payload.low90)
+          ? Math.round(payload.low90)
+          : null;
+      const high90 =
+        typeof payload.high90 === "number" && Number.isFinite(payload.high90)
+          ? Math.round(payload.high90)
+          : null;
 
       const gwStatus = await fetchGatewayModels();
       if (!gwStatus.reachable || gwStatus.enabled_models === 0) {
@@ -451,6 +636,12 @@ export default async function safetyapi(req: Request): Promise<Response> {
         );
       }
 
+      const contextNote =
+        riskTier && forecastTotal != null
+          ? `Model context (do not alter numbers): Risk tier=${riskTier}, 2023 forecast=${forecastTotal}${
+              low90 != null && high90 != null ? ` (90% PI ${low90}-${high90})` : ""
+            }.`
+          : "";
       const modelId = gwStatus.sample_enabled_models[0];
       const chatRes = await fetch(`${AI_GATEWAY_BASE_URL}/v1/chat/completions`, {
         method: "POST",
@@ -460,16 +651,17 @@ export default async function safetyapi(req: Request): Promise<Response> {
         },
         body: JSON.stringify({
           model: modelId,
-          max_tokens: 260,
+          max_tokens: 280,
           messages: [
             {
               role: "system",
-              content:
-                "You are a concise public safety assistant for India. Never stereotype neighborhoods or accuse groups. Provide practical, neutral situational preparedness tips and remind callers that 112 is India's emergency number.",
+              content: `You are a concise public safety assistant for India. Reply in ${
+                lang === "hi" ? "Hindi (Devanagari)" : "English"
+              }. Never stereotype neighborhoods or accuse groups. Provide practical, neutral situational preparedness tips grounded only in supplied model figures, and remind callers that 112 is India's emergency number.`,
             },
             {
               role: "user",
-              content: `Give 4 brief practical safety reminders for ${city} focused on: ${focus}.`,
+              content: `Give 4 brief practical safety reminders for ${city} focused on: ${focus}. ${contextNote}`.trim(),
             },
           ],
         }),
@@ -502,6 +694,73 @@ export default async function safetyapi(req: Request): Promise<Response> {
         model: modelId,
         city,
         brief: typeof message.content === "string" ? message.content : "",
+      });
+    }
+
+    if (req.method === "POST" && path === "/ai/triage") {
+      const user = await verifyNeonUser(req);
+      if (!user) {
+        return jsonResponse(
+          req,
+          { success: false, error: "Sign in with Neon Auth to request AI report triage." },
+          401
+        );
+      }
+      let payload: Record<string, unknown> = {};
+      try {
+        payload = (await req.json()) as Record<string, unknown>;
+      } catch {
+        return jsonResponse(req, { success: false, error: "Invalid JSON body." }, 400);
+      }
+      const description = String(payload.description ?? "").trim().slice(0, 1000);
+      if (!description) {
+        return jsonResponse(req, { success: false, error: "description is required." }, 400);
+      }
+      const gwStatus = await fetchGatewayModels();
+      if (!gwStatus.reachable || gwStatus.enabled_models === 0) {
+        return jsonResponse(
+          req,
+          {
+            success: false,
+            error: "Neon AI Gateway requires prepaid AI credits on this organization.",
+            unavailable_reason: gwStatus.unavailable_reason,
+            recovery_url: gwStatus.recovery_url,
+          },
+          403
+        );
+      }
+      const modelId = gwStatus.sample_enabled_models[0];
+      const chatRes = await fetch(`${AI_GATEWAY_BASE_URL}/v1/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${AI_GATEWAY_TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: modelId,
+          max_tokens: 160,
+          messages: [
+            {
+              role: "system",
+              content:
+                "Classify this civic incident description as compact JSON only: {\"suggested_type\": one of Theft|Burglary|Assault|Robbery|Harassment|Vandalism|Suspicious Activity|Cybercrime / Fraud|Road Hazard|Other, \"suggested_severity\": one of LOW|MEDIUM|HIGH|CRITICAL, \"summary\": max 18 words}.",
+            },
+            { role: "user", content: description },
+          ],
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const chatBody = (await chatRes.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!chatRes.ok) {
+        return jsonResponse(req, { success: false, error: "AI triage failed." }, chatRes.status);
+      }
+      const choices = Array.isArray(chatBody.choices) ? chatBody.choices : [];
+      const first = (choices[0] as Record<string, unknown> | undefined) ?? {};
+      const message = (first.message as Record<string, unknown> | undefined) ?? {};
+      return jsonResponse(req, {
+        success: true,
+        model: modelId,
+        raw: typeof message.content === "string" ? message.content : "",
       });
     }
 

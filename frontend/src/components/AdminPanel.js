@@ -296,9 +296,19 @@ export default function AdminPanel() {
                 <tbody className="divide-y divide-line">
                   {overview.reports.map((r) => (
                     <tr key={r.id}>
-                      <td className="py-2 px-2.5">
+                      <td className="py-2 px-2.5 space-y-1">
                         <p className="font-semibold text-ink">#{r.id} {r.incident_type} · {r.severity}</p>
                         <p className="text-[11px] text-ink-muted truncate max-w-[240px]">{r.description || r.city || '—'}</p>
+                        <div className="flex flex-wrap gap-1">
+                          {r.possible_duplicate_of?.length > 0 && (
+                            <Badge tone="med">Dup? #{r.possible_duplicate_of.join(', #')}</Badge>
+                          )}
+                          {r.triage_suggestion && r.status === 'PENDING' && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-subtle text-ink-secondary">
+                              Rule: {r.triage_suggestion.suggested_type} · {r.triage_suggestion.suggested_severity}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-2 px-2.5">
                         <Badge tone={r.status === 'VERIFIED' ? 'low' : r.status === 'DISMISSED' ? 'neutral' : 'med'}>{r.status}</Badge>

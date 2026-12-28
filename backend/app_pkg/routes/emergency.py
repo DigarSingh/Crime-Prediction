@@ -48,11 +48,32 @@ def find_nearest_police():
 @bp.route("/api/police-stations", methods=["GET"])
 def list_police_stations():
     city = (request.args.get("city") or "").strip().lower()
+    raw_q = (request.args.get("q") or "").strip().lower()
+    tokens = [tok for tok in raw_q.replace(",", " ").split() if tok][:12]
     with db_session() as session:
         rows = session.execute(select(PoliceStation).order_by(PoliceStation.city, PoliceStation.name)).scalars().all()
         stations = [r.to_dict() for r in rows]
     if city:
         stations = [s for s in stations if city in s["city"].lower()]
+    if tokens:
+        scored: list[tuple[int, dict]] = []
+        for s in stations:
+            haystack = " ".join(
+                [
+                    s.get("name") or "",
+                    s.get("city") or "",
+                    s.get("address") or "",
+                    s.get("officer_in_charge") or "",
+                    " ".join(s.get("facilities") or []),
+                ]
+            ).lower()
+            hits = sum(1 for tok in tokens if tok in haystack)
+            if hits > 0:
+                score = hits * 10 + (3 if raw_q in haystack else 0)
+                s["search_score"] = score
+                scored.append((score, s))
+        scored.sort(key=lambda item: (-item[0], item[1]["city"], item[1]["name"]))
+        stations = [item[1] for item in scored]
     return jsonify({"success": True, "count": len(stations), "stations": stations})
 
 

@@ -33,6 +33,7 @@ export default function EmergencyResponse() {
   const [coordSource, setCoordSource] = useState('requesting');
   const [stations, setStations] = useState([]);
   const [stationQuery, setStationQuery] = useState('');
+  const [directoryResults, setDirectoryResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [sosState, setSosState] = useState(null);
@@ -132,13 +133,30 @@ export default function EmergencyResponse() {
   const filteredStations = useMemo(() => {
     const q = stationQuery.trim().toLowerCase();
     if (!q) return stations;
-    return stations.filter(
+    const localHits = stations.filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
         s.address.toLowerCase().includes(q) ||
-        s.city.toLowerCase().includes(q)
+        s.city.toLowerCase().includes(q) ||
+        (s.facilities || []).join(' ').toLowerCase().includes(q)
     );
-  }, [stations, stationQuery]);
+    return localHits.length > 0 ? localHits : directoryResults;
+  }, [stations, stationQuery, directoryResults]);
+
+  useEffect(() => {
+    const q = stationQuery.trim();
+    if (q.length < 3) {
+      setDirectoryResults([]);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      api
+        .get(`/api/police-stations?q=${encodeURIComponent(q)}`)
+        .then((res) => setDirectoryResults(res.data?.stations || []))
+        .catch(() => setDirectoryResults([]));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [stationQuery]);
 
   const submitReport = async (e) => {
     e.preventDefault();

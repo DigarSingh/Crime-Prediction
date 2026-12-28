@@ -38,6 +38,7 @@ from app_pkg.security import (
     sanitize_text,
 )
 from config import Config
+from geospatial_pipeline import haversine_distance
 
 bp = Blueprint("admin", __name__)
 
@@ -123,16 +124,76 @@ def auth_me():
     )
 
 
+def _suggest_triage(incident_type: str, description: str) -> dict[str, str]:
+    """Deterministic keyword-based triage suggestion (fallback when AI Gateway is locked)."""
+    text = f"{incident_type} {description}".lower()
+    if any(k in text for k in ("gun", "knife", "weapon", "stab", "attack", "kidnap", "murder", "blood", "fire")):
+        sev = "CRITICAL"
+    elif any(k in text for k in ("assault", "robbery", "snatch", "harass", "threat", "follow", "stalk", "break-in")):
+        sev = "HIGH"
+    elif any(k in text for k in ("pothole", "streetlight", "dark", "water", "traffic", "broken", "hazard")):
+        sev = "LOW"
+    else:
+        sev = "MEDIUM"
+
+    suggested_type = incident_type or "Other"
+    keyword_map = [
+        (("cyber", "phish", "otp", "upi", "scam", "fraud"), "Cybercrime / Fraud"),
+        (("robbery", "mug", "loot", "snatch"), "Robbery"),
+        (("theft", "stole", "stolen", "pickpocket"), "Theft"),
+        (("assault", "beat", "fight", "hit"), "Assault"),
+        (("harass", "stalk", "eve-teas", "catcall"), "Harassment"),
+        (("pothole", "light", "road", "hazard", "wire"), "Road Hazard"),
+        (("burglar", "break-in", "lock broken"), "Burglary"),
+        (("vandal", "graffiti", "damage"), "Vandalism"),
+    ]
+    for kws, label in keyword_map:
+        if any(k in text for k in kws):
+            suggested_type = label
+            break
+
+    return {"suggested_type": suggested_type, "suggested_severity": sev, "source": "rule_based"}
+
+
+def _annotate_reports(reports: list[dict]) -> list[dict]:
+    """Attach duplicate-report hints (<=1.5 km, same type, <=24h) and rule-based triage."""
+    parsed_ts: list[datetime | None] = []
+    for r in reports:
+        raw = r.get("timestamp")
+        try:
+            dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00")) if raw else None
+        except ValueError:
+            dt = None
+        parsed_ts.append(dt)
+
+    for i, r in enumerate(reports):
+        dups: list[int] = []
+        for j, other in enumerate(reports):
+            if i == j or other["incident_type"] != r["incident_type"]:
+                continue
+            dt_i, dt_j = parsed_ts[i], parsed_ts[j]
+            if dt_i and dt_j and abs((dt_i - dt_j).total_seconds()) > 86400:
+                continue
+            dist = haversine_distance(r["latitude"], r["longitude"], other["latitude"], other["longitude"])
+            if dist <= 1.5:
+                dups.append(int(other["id"]))
+        r["possible_duplicate_of"] = dups[:5]
+        r["triage_suggestion"] = _suggest_triage(r["incident_type"], r.get("description") or "")
+    return reports
+
+
 @bp.route("/api/admin/overview", methods=["GET"])
 @require_admin
 def admin_overview():
     with db_session() as session:
-        reports = [
-            r.to_dict()
-            for r in session.execute(select(IncidentReport).order_by(desc(IncidentReport.created_at)).limit(50))
-            .scalars()
-            .all()
-        ]
+        reports = _annotate_reports(
+            [
+                r.to_dict()
+                for r in session.execute(select(IncidentReport).order_by(desc(IncidentReport.created_at)).limit(50))
+                .scalars()
+                .all()
+            ]
+        )
         sos_list = [
             s.to_dict()
             for s in session.execute(select(SosAlert).order_by(desc(SosAlert.created_at)).limit(50))

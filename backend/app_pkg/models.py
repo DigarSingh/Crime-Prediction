@@ -288,3 +288,61 @@ class AlertThrottle(Base):
     user_ref: Mapped[str] = mapped_column(String(100), nullable=False)
     geofence_id: Mapped[str] = mapped_column(String(100), nullable=False)
     alerted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class CitizenWatchlist(Base):
+    __tablename__ = "citizen_watchlist"
+    __table_args__ = (Index("idx_citizen_watchlist_user_ts", "user_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    label: Mapped[str] = mapped_column(String(140), nullable=False)
+    city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    state: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    state_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    district_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "label": self.label,
+            "city": self.city,
+            "state": self.state,
+            "state_code": self.state_code,
+            "district_code": self.district_code,
+            "latitude": self.latitude,
+            "longitude": self.longitude,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class SafetyDigest(Base):
+    __tablename__ = "safety_digests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    invocation_id: Mapped[str] = mapped_column(String(160), unique=True, nullable=False)
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    total_reports: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    pending_reports: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    verified_reports: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    active_sos: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    predictions_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    summary_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "invocation_id": self.invocation_id,
+            "scheduled_at": self.scheduled_at.isoformat() if self.scheduled_at else None,
+            "total_reports": self.total_reports,
+            "pending_reports": self.pending_reports,
+            "verified_reports": self.verified_reports,
+            "active_sos": self.active_sos,
+            "predictions_count": self.predictions_count,
+            "summary": self.summary_json or {},
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }

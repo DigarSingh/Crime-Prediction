@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Circle, MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
-import { Crosshair, Layers, Search } from 'lucide-react';
+import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer } from 'react-leaflet';
+import { Crosshair, Layers, Navigation, Route, Search } from 'lucide-react';
 import { api, extractErrorMessage } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
-import { formatCoord, formatNumber } from '../utils/format';
+import { fetchNeonReports, isNeonFunctionEnabled } from '../lib/neon';
+import { formatCoord, formatNumber, formatTimestamp } from '../utils/format';
 import { createMarkerIcon, getTileConfig, MapViewSync } from './MapHelpers';
 import { Badge, Button, Card, ErrorState, PageHeader, Skeleton } from './ui';
 
@@ -18,6 +19,17 @@ const REGION_PRESETS = [
   { name: 'Chennai', lat: 13.0827, lng: 80.2707, zoom: 11 },
   { name: 'Pune', lat: 18.5204, lng: 73.8567, zoom: 11 },
   { name: 'Dehradun', lat: 30.3165, lng: 78.0322, zoom: 12 },
+];
+
+const ROUTE_PRESETS = [
+  { label: 'Connaught Place, Delhi', lat: 28.6315, lng: 77.2167 },
+  { label: 'India Gate, Delhi', lat: 28.6129, lng: 77.2295 },
+  { label: 'Clock Tower, Dehradun', lat: 30.3216, lng: 78.0386 },
+  { label: 'ISBT Dehradun', lat: 30.2896, lng: 77.9979 },
+  { label: 'Clement Town, Dehradun', lat: 30.2606, lng: 78.0127 },
+  { label: 'Bandra West, Mumbai', lat: 19.0596, lng: 72.8295 },
+  { label: 'Colaba, Mumbai', lat: 18.9067, lng: 72.8147 },
+  { label: 'Cubbon Park, Bangalore', lat: 12.9784, lng: 77.5922 },
 ];
 
 export default function CrimeHeatmap({ fullPage = false }) {
@@ -35,8 +47,16 @@ export default function CrimeHeatmap({ fullPage = false }) {
   const [query, setQuery] = useState('');
   const [showGeofences, setShowGeofences] = useState(true);
   const [showReports, setShowReports] = useState(true);
+  const [includePending, setIncludePending] = useState(false);
   const [selected, setSelected] = useState(null);
   const [userPos, setUserPos] = useState(null);
+
+  // Safe Route Planner state (uses existing backend /api/safe-route)
+  const [originLabel, setOriginLabel] = useState(ROUTE_PRESETS[2].label);
+  const [destLabel, setDestLabel] = useState(ROUTE_PRESETS[3].label);
+  const [routeResult, setRouteResult] = useState(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [routeError, setRouteError] = useState(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -45,7 +65,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
       const [hsRes, gfRes, repRes] = await Promise.all([
         api.get('/hotspots'),
         api.get('/geofences'),
-        api.get('/api/user-reports?limit=50'),
+        api.get('/api/user-reports?limit=100'),
       ]);
       setHotspots(hsRes.data?.hotspots || []);
       setGeofences(gfRes.data?.geofences || []);
@@ -61,6 +81,26 @@ export default function CrimeHeatmap({ fullPage = false }) {
     loadData();
   }, [loadData]);
 
+  // Refresh community report pins every 15s via same-origin Neon Function proxy while visible
+  useEffect(() => {
+    if (!fullPage || !isNeonFunctionEnabled) return undefined;
+    let active = true;
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      fetchNeonReports(50, { includeCoords: true })
+        .then((res) => {
+          if (active && res?.success && Array.isArray(res.reports)) {
+            setReports(res.reports);
+          }
+        })
+        .catch(() => {});
+    }, 15000);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [fullPage]);
+
   const tile = getTileConfig(theme);
 
   const filteredHotspots = useMemo(() => {
@@ -73,6 +113,19 @@ export default function CrimeHeatmap({ fullPage = false }) {
       return true;
     });
   }, [hotspots, riskFilter, query]);
+
+  const visibleReports = useMemo(() => {
+    return reports.filter((rep) => {
+      if (rep.latitude == null || rep.longitude == null) return false;
+      if (includePending) return rep.status === 'VERIFIED' || rep.status === 'PENDING';
+      return rep.status === 'VERIFIED';
+    });
+  }, [reports, includePending]);
+
+  const verifiedCount = useMemo(
+    () => reports.filter((r) => r.status === 'VERIFIED').length,
+    [reports]
+  );
 
   const handleRegion = (e) => {
     const name = e.target.value;
@@ -93,13 +146,49 @@ export default function CrimeHeatmap({ fullPage = false }) {
     );
   };
 
+  const computeSafeRoute = async (e) => {
+    e.preventDefault();
+    const o = ROUTE_PRESETS.find((p) => p.label === originLabel);
+    const d = ROUTE_PRESETS.find((p) => p.label === destLabel);
+    if (!o || !d) {
+      setRouteError('Select both origin and destination points.');
+      return;
+    }
+    if (o.label === d.label) {
+      setRouteError('Choose two different locations to compare corridors.');
+      return;
+    }
+    setRouteLoading(true);
+    setRouteError(null);
+    try {
+      const res = await api.post('/api/safe-route', {
+        origin_lat: o.lat,
+        origin_lon: o.lng,
+        dest_lat: d.lat,
+        dest_lon: d.lng,
+      });
+      const routeData = res.data?.route;
+      if (!routeData?.safest_route) throw new Error('No corridor returned.');
+      setRouteResult(routeData);
+      const midLat = (o.lat + d.lat) / 2;
+      const midLng = (o.lng + d.lng) / 2;
+      setView({ center: [midLat, midLng], zoom: Math.abs(o.lat - d.lat) > 1 ? 6 : 12 });
+    } catch (err) {
+      setRouteError(extractErrorMessage(err));
+    } finally {
+      setRouteLoading(false);
+    }
+  };
+
   const icons = useMemo(
     () => ({
       high: createMarkerIcon('#be3422', 'H', 30),
       med: createMarkerIcon('#a9660e', 'M', 26),
       low: createMarkerIcon('#186954', 'L', 22),
       user: createMarkerIcon('#175c76', 'U', 28),
-      report: createMarkerIcon('#5b6f7a', 'R', 20),
+      repHigh: createMarkerIcon('#be3422', '!', 22),
+      repMed: createMarkerIcon('#a9660e', 'R', 20),
+      repLow: createMarkerIcon('#186954', 'R', 20),
     }),
     []
   );
@@ -146,6 +235,30 @@ export default function CrimeHeatmap({ fullPage = false }) {
           />
         ))}
 
+      {routeResult?.alternative_routes?.map((alt, i) =>
+        alt.waypoints?.length > 1 ? (
+          <Polyline
+            key={`alt-route-${i}`}
+            positions={alt.waypoints}
+            pathOptions={{ color: '#5b6f7a', weight: 3, dashArray: '6, 8', opacity: 0.75 }}
+          />
+        ) : null
+      )}
+
+      {routeResult?.safest_route?.waypoints?.length > 1 && (
+        <Polyline
+          positions={routeResult.safest_route.waypoints}
+          pathOptions={{ color: '#186954', weight: 5, opacity: 0.92 }}
+        >
+          <Popup>
+            <div className="text-xs space-y-0.5">
+              <p className="font-bold">Safest Corridor: {routeResult.safest_route.summary}</p>
+              <p className="font-mono">Score {routeResult.safest_route.safety_score}/100 · {routeResult.safest_route.distance} · {routeResult.safest_route.duration}</p>
+            </div>
+          </Popup>
+        </Polyline>
+      )}
+
       {filteredHotspots.map((h) => {
         const isHigh = h.risk_level === 'High Risk';
         const isMed = h.risk_level === 'Medium Risk';
@@ -186,17 +299,28 @@ export default function CrimeHeatmap({ fullPage = false }) {
       })}
 
       {showReports &&
-        reports.map((rep) => (
-          <Marker key={`rep-${rep.id}`} position={[rep.latitude, rep.longitude]} icon={icons.report}>
-            <Popup>
-              <div className="text-xs space-y-1">
-                <p className="font-bold">Community Report: {rep.incident_type}</p>
-                <p>{rep.description || 'No description provided.'}</p>
-                <p className="font-mono">{rep.severity} · {rep.status}</p>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
+        visibleReports.map((rep) => {
+          const icon =
+            rep.severity === 'HIGH' || rep.severity === 'CRITICAL'
+              ? icons.repHigh
+              : rep.severity === 'LOW'
+              ? icons.repLow
+              : icons.repMed;
+          return (
+            <Marker key={`rep-${rep.id}`} position={[rep.latitude, rep.longitude]} icon={icon}>
+              <Popup>
+                <div className="text-xs space-y-1 min-w-[170px]">
+                  <p className="font-bold">{rep.incident_type}</p>
+                  <p className="text-[11px]">{rep.locality || rep.city || 'Reported location'}</p>
+                  {rep.description && <p>{rep.description}</p>}
+                  <p className="font-mono text-[11px]">
+                    {rep.severity} · {rep.status} · {formatTimestamp(rep.created_at || rep.timestamp)}
+                  </p>
+                </div>
+              </Popup>
+            </Marker>
+          );
+        })}
     </MapContainer>
   );
 
@@ -207,6 +331,9 @@ export default function CrimeHeatmap({ fullPage = false }) {
       </div>
     );
   }
+
+  const currentHour = new Date().getHours();
+  const isLateHour = currentHour >= 21 || currentHour < 6;
 
   return (
     <div className="space-y-6">
@@ -280,9 +407,91 @@ export default function CrimeHeatmap({ fullPage = false }) {
               onChange={(e) => setShowReports(e.target.checked)}
               className="rounded border-line-strong"
             />
-            Reports ({reports.length})
+            Verified Reports ({verifiedCount})
           </label>
+          {showReports && (
+            <label className="inline-flex items-center gap-1.5 cursor-pointer text-ink-muted">
+              <input
+                type="checkbox"
+                checked={includePending}
+                onChange={(e) => setIncludePending(e.target.checked)}
+                className="rounded border-line-strong"
+              />
+              Include pending
+            </label>
+          )}
         </div>
+      </Card>
+
+      {/* Safe Route Planner (OSRM / Local Geodesic fallback) */}
+      <Card padding="p-4" className="space-y-3">
+        <form onSubmit={computeSafeRoute} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-4">
+            <label htmlFor="route-origin" className="block text-[11px] font-semibold text-ink-secondary mb-1">
+              Route Origin
+            </label>
+            <select
+              id="route-origin"
+              value={originLabel}
+              onChange={(e) => setOriginLabel(e.target.value)}
+              className="w-full px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink"
+            >
+              {ROUTE_PRESETS.map((p) => (
+                <option key={p.label} value={p.label}>{p.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="md:col-span-4">
+            <label htmlFor="route-dest" className="block text-[11px] font-semibold text-ink-secondary mb-1">
+              Route Destination
+            </label>
+            <select
+              id="route-dest"
+              value={destLabel}
+              onChange={(e) => setDestLabel(e.target.value)}
+              className="w-full px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink"
+            >
+              {ROUTE_PRESETS.map((p) => (
+                <option key={p.label} value={p.label}>{p.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="md:col-span-4 flex items-center gap-2">
+            <Button type="submit" size="sm" className="flex-1" disabled={routeLoading}>
+              <Navigation className="w-3.5 h-3.5" />
+              {routeLoading ? 'Scoring corridors...' : 'Compare Safe Routes'}
+            </Button>
+            {routeResult && (
+              <Button variant="secondary" size="sm" onClick={() => setRouteResult(null)}>
+                Clear
+              </Button>
+            )}
+          </div>
+        </form>
+
+        {routeError && <p role="alert" className="text-xs text-risk-high">{routeError}</p>}
+
+        {routeResult?.safest_route && (
+          <div className="pt-3 border-t border-line flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="low">
+                <Route className="w-3 h-3" /> {routeResult.safest_route.summary}
+              </Badge>
+              <span className="font-mono tabular-nums text-ink font-semibold">
+                Safety Score {routeResult.safest_route.safety_score}/100
+              </span>
+              <span className="text-ink-secondary font-mono">
+                {routeResult.safest_route.distance} · {routeResult.safest_route.duration}
+              </span>
+              <Badge tone="neutral">{routeResult.provider}</Badge>
+              {isLateHour && <Badge tone="med">Late-hour caution</Badge>}
+            </div>
+            <p className="text-[11px] text-ink-muted">
+              {routeResult.alternative_routes?.length || 0} alternative corridor(s) plotted dashed ·{' '}
+              {routeResult.safest_route.hotspots_near_route} hotspot cluster(s) within 5 km.
+            </p>
+          </div>
+        )}
       </Card>
 
       {/* Map + Synced Hotspot Ledger */}
@@ -297,7 +506,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
               <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-risk-med" /> Medium (30–59)</span>
               <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-risk-low" /> Lower (&lt;30)</span>
             </div>
-            <span>Showing {filteredHotspots.length} of {hotspots.length} city nodes</span>
+            <span>Showing {filteredHotspots.length} city nodes · {visibleReports.length} report pins</span>
           </div>
         </div>
 

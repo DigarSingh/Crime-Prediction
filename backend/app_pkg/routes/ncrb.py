@@ -92,6 +92,32 @@ def ncrb_drift_report():
     return jsonify(svc.get_drift_report()), 200
 
 
+@bp.route("/api/ncrb/actuals-template", methods=["GET"])
+def ncrb_actuals_template():
+    """Downloadable CSV template matching ingest_ncrb_actuals.py required columns."""
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "year",
+            "state_name",
+            "district_name",
+            "total_crimes",
+            "violent_total",
+            "women_child_total",
+            "cyber_financial_total",
+            "property_total",
+        ]
+    )
+    writer.writerow([2023, "Uttarakhand", "Dehradun", 0, 0, 0, 0, 0])
+    writer.writerow([2023, "Maharashtra", "Mumbai Suburban", 0, 0, 0, 0, 0])
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="ncrb_2023_actuals_template.csv"'},
+    )
+
+
 @bp.route("/api/admin/ncrb/ingest-actuals", methods=["POST"])
 @require_admin
 @rate_limit(Config.RATE_LIMIT_UPLOAD_PER_MIN, scope="ncrb-ingest")

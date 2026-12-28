@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Database, LogIn, LogOut, Sparkles } from 'lucide-react';
+import { Bookmark, Clock, Database, LogIn, LogOut, Sparkles, Trash2 } from 'lucide-react';
 import {
+  addWatchlistItem,
+  deleteWatchlistItem,
   fetchNeonAiStatus,
   fetchNeonHealth,
+  fetchSafetyDigests,
+  fetchWatchlist,
   getNeonAuthClient,
   isNeonAuthEnabled,
   isNeonFunctionEnabled,
@@ -25,12 +29,68 @@ export default function NeonServicesCard() {
   const [briefMsg, setBriefMsg] = useState('');
   const [briefError, setBriefError] = useState(null);
   const [briefBusy, setBriefBusy] = useState(false);
+  const [watchlist, setWatchlist] = useState([]);
+  const [watchLabel, setWatchLabel] = useState('');
+  const [watchMsg, setWatchMsg] = useState('');
+  const [digests, setDigests] = useState([]);
 
   useEffect(() => {
     if (!isNeonFunctionEnabled) return;
     fetchNeonHealth().then(setHealth).catch(() => setHealth({ status: 'unreachable' }));
     fetchNeonAiStatus().then(setAiStatus).catch(() => setAiStatus({ reachable: false }));
+    fetchSafetyDigests(4)
+      .then((res) => {
+        if (res?.success && Array.isArray(res.digests)) setDigests(res.digests);
+      })
+      .catch(() => {});
   }, []);
+
+  const loadWatchlist = async () => {
+    const auth = getNeonAuthClient();
+    if (!auth) return;
+    try {
+      const tokRes = await auth.token();
+      if (!tokRes?.data?.token) return;
+      const res = await fetchWatchlist(tokRes.data.token);
+      if (res?.success && Array.isArray(res.items)) setWatchlist(res.items);
+    } catch {
+      // ignore cleanly
+    }
+  };
+
+  useEffect(() => {
+    if (sessionUser) loadWatchlist();
+    else setWatchlist([]);
+  }, [sessionUser]);
+
+  const handleAddWatch = async (e) => {
+    e.preventDefault();
+    const label = watchLabel.trim();
+    if (!label) return;
+    setWatchMsg('');
+    try {
+      const auth = getNeonAuthClient();
+      const tokRes = await auth.token();
+      if (!tokRes?.data?.token) return;
+      await addWatchlistItem({ label, city: label }, tokRes.data.token);
+      setWatchLabel('');
+      loadWatchlist();
+    } catch (err) {
+      setWatchMsg(err?.message || 'Could not save location.');
+    }
+  };
+
+  const handleDeleteWatch = async (id) => {
+    try {
+      const auth = getNeonAuthClient();
+      const tokRes = await auth.token();
+      if (!tokRes?.data?.token) return;
+      await deleteWatchlistItem(id, tokRes.data.token);
+      setWatchlist((prev) => prev.filter((item) => item.id !== id));
+    } catch (err) {
+      setWatchMsg(err?.message || 'Could not remove item.');
+    }
+  };
 
   useEffect(() => {
     const auth = getNeonAuthClient();
@@ -304,6 +364,68 @@ export default function NeonServicesCard() {
               </p>
             )}
           </div>
+        </div>
+      )}
+
+      {sessionUser && (
+        <div className="pt-3 border-t border-line space-y-2.5">
+          <h3 className="text-sm font-bold text-ink inline-flex items-center gap-1.5">
+            <Bookmark className="w-4 h-4 text-accent" /> Saved Watchlist (Cross-Device)
+          </h3>
+          <form onSubmit={handleAddWatch} className="flex gap-2">
+            <input
+              type="text"
+              value={watchLabel}
+              maxLength={140}
+              onChange={(e) => setWatchLabel(e.target.value)}
+              placeholder="Add district or city (e.g., Dehradun)"
+              aria-label="Add watched district or city"
+              className="flex-1 px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink"
+            />
+            <Button type="submit" variant="secondary" size="sm">Save</Button>
+          </form>
+          {watchMsg && <p className="text-[11px] text-risk-high">{watchMsg}</p>}
+          {watchlist.length === 0 ? (
+            <p className="text-[11px] text-ink-muted">No watched locations yet. Save one here or from any district dossier on NCRB District ML.</p>
+          ) : (
+            <ul className="divide-y divide-line border border-line rounded-md text-xs">
+              {watchlist.map((item) => (
+                <li key={item.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                  <span className="font-medium text-ink truncate">{item.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteWatch(item.id)}
+                    aria-label={`Remove ${item.label}`}
+                    className="p-1 text-ink-muted hover:text-risk-high"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {isNeonFunctionEnabled && (
+        <div className="pt-3 border-t border-line space-y-1.5 text-xs">
+          <h3 className="text-sm font-bold text-ink inline-flex items-center gap-1.5">
+            <Clock className="w-4 h-4 text-accent" /> Weekly Safety Digests
+          </h3>
+          {digests.length === 0 ? (
+            <p className="text-[11px] text-ink-muted">
+              Scheduled Mondays at 03:00 UTC via Neon Function Trigger (<code className="font-mono">0 3 * * 1</code>). No digest snapshots recorded yet.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {digests.map((d) => (
+                <div key={d.id} className="p-2.5 rounded-md bg-canvas border border-line font-mono text-[11px] text-ink-secondary">
+                  <span className="text-ink font-semibold block">{String(d.scheduled_at).slice(0, 10)}</span>
+                  Reports: {d.total_reports} ({d.verified_reports} ver., {d.pending_reports} pend.) · SOS: {d.active_sos}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </Card>

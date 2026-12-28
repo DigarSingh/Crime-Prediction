@@ -220,3 +220,24 @@
 .skip-link:focus {
   left: 0;
 }
+
+@media print {
+  aside,
+  .no-print,
+  button:not(.print-keep) {
+    display: none !important;
+  }
+  main {
+    margin-left: 0 !important;
+    padding: 0 !important;
+  }
+  body,
+  html {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+  .shadow-plane,
+  .shadow-raised {
+    box-shadow: none !important;
+  }
+}

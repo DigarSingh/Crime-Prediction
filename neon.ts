@@ -26,6 +26,14 @@ export default defineConfig({
       },
     },
   },
+  triggers: {
+    "weekly-safety-digest": {
+      type: "schedule",
+      function: "safetyapi",
+      cron: "0 3 * * 1",
+      functionPath: "/cron/weekly-digest",
+    },
+  },
   // Branch policy: per-branch tuning
   branch: (branch) => {
     if (branch.isDefault) {

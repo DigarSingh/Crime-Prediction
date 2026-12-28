@@ -3,6 +3,7 @@ import { Bar, Line } from 'react-chartjs-2';
 import {
   Activity,
   ArrowUpDown,
+  Bookmark,
   CheckCircle2,
   Cpu,
   Download,
@@ -11,13 +12,16 @@ import {
   Landmark,
   Layers,
   Map as MapIcon,
+  Printer,
   RefreshCw,
   Search,
   Sliders,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { api, API_URL, extractErrorMessage } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
+import { addWatchlistItem, getNeonAuthClient, isNeonAuthEnabled, requestNeonAiBrief } from '../lib/neon';
 import { formatNumber } from '../utils/format';
 import { useChartTheme } from './CrimeCharts';
 import IndiaChoroplethMap from './IndiaChoroplethMap';
@@ -107,7 +111,10 @@ function DiversityTable({ title, subtitle, models, matrix, mode }) {
 
 export default function NCRBIntelligence() {
   const ct = useChartTheme();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const [districtActionMsg, setDistrictActionMsg] = useState('');
+  const [districtAiBrief, setDistrictAiBrief] = useState('');
+  const [districtAiBusy, setDistrictAiBusy] = useState(false);
   const [overview, setOverview] = useState(null);
   const [metrics, setMetrics] = useState(null);
   const [ensembleReport, setEnsembleReport] = useState(null);
@@ -419,9 +426,17 @@ export default function NCRBIntelligence() {
               </span>
             )}
           </div>
-          <Badge tone={driftState.status === 'OK' ? 'low' : driftState.status === 'DRIFT_WARNING' ? 'med' : driftState.status === 'RETRAIN_RECOMMENDED' ? 'high' : 'neutral'} className="shrink-0 whitespace-nowrap">
-            {driftState.status}
-          </Badge>
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={`${API_URL}/api/ncrb/actuals-template`}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-line-strong bg-surface hover:bg-subtle text-ink font-semibold whitespace-nowrap"
+            >
+              <Download className="w-3 h-3" /> Template CSV
+            </a>
+            <Badge tone={driftState.status === 'OK' ? 'low' : driftState.status === 'DRIFT_WARNING' ? 'med' : driftState.status === 'RETRAIN_RECOMMENDED' ? 'high' : 'neutral'} className="shrink-0 whitespace-nowrap">
+              {driftState.status}
+            </Badge>
+          </div>
         </Card>
       )}
 
@@ -583,6 +598,100 @@ export default function NCRBIntelligence() {
                   Archive IPC 2001–2014 matched ({selectedDetail.ipc_history_2001_2014.length} yrs)
                 </div>
               )}
+
+              <div className="pt-3 border-t border-line space-y-2 no-print">
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => window.print()}
+                  >
+                    <Printer className="w-3.5 h-3.5" /> Print / PDF
+                  </Button>
+                  {isNeonAuthEnabled && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={async () => {
+                        setDistrictActionMsg('');
+                        try {
+                          const auth = getNeonAuthClient();
+                          const tokRes = await auth?.token?.();
+                          const tok = tokRes?.data?.token;
+                          if (!tok) {
+                            setDistrictActionMsg('Sign in under Methodology → Neon Auth to save districts.');
+                            return;
+                          }
+                          await addWatchlistItem(
+                            {
+                              label: `${selectedDetail.forecast.district_name}, ${selectedDetail.forecast.state_name}`,
+                              city: selectedDetail.forecast.district_name,
+                              state: selectedDetail.forecast.state_name,
+                              state_code: selectedDetail.forecast.state_code,
+                              district_code: selectedDetail.forecast.district_code,
+                            },
+                            tok
+                          );
+                          setDistrictActionMsg('Saved to your cross-device Watchlist.');
+                        } catch (err) {
+                          setDistrictActionMsg(err?.message || 'Unable to save district.');
+                        }
+                      }}
+                    >
+                      <Bookmark className="w-3.5 h-3.5" /> Watch
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={districtAiBusy}
+                    onClick={async () => {
+                      setDistrictAiBusy(true);
+                      setDistrictAiBrief('');
+                      setDistrictActionMsg('');
+                      try {
+                        const auth = getNeonAuthClient();
+                        const tokRes = await auth?.token?.();
+                        const tok = tokRes?.data?.token;
+                        if (!tok) {
+                          setDistrictActionMsg('Sign in under Methodology → Neon Auth to generate an AI brief.');
+                          return;
+                        }
+                        const fc = selectedDetail.forecast;
+                        const res = await requestNeonAiBrief({
+                          city: `${fc.district_name}, ${fc.state_name}`,
+                          focus: 'district risk awareness and preparedness',
+                          lang,
+                          riskTier: fc.predicted_risk_tier,
+                          forecastTotal: fc.forecast_2023_total,
+                          low90: fc.forecast_2023_low_90,
+                          high90: fc.forecast_2023_high_90,
+                          token: tok,
+                        });
+                        if (res.ok) {
+                          setDistrictAiBrief(res.data?.brief || '');
+                        } else {
+                          setDistrictActionMsg(res.data?.error || 'AI Gateway unavailable.');
+                        }
+                      } catch (err) {
+                        setDistrictActionMsg(err?.message || 'AI request failed.');
+                      } finally {
+                        setDistrictAiBusy(false);
+                      }
+                    }}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" /> {districtAiBusy ? 'Generating…' : 'AI Brief'}
+                  </Button>
+                </div>
+                {districtActionMsg && (
+                  <p className="text-[11px] text-ink-secondary">{districtActionMsg}</p>
+                )}
+                {districtAiBrief && (
+                  <p className="text-[11px] text-ink-secondary p-2.5 rounded bg-canvas border border-line whitespace-pre-wrap leading-relaxed">
+                    {districtAiBrief}
+                  </p>
+                )}
+              </div>
             </>
           ) : (
             <Skeleton className="h-56" />
