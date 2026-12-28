@@ -25,6 +25,14 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/neon-api/:path*",
+      "destination": "https://br-rapid-tooth-bnz77lgg-safetyapi.compute.c-10.us-east-2.aws.neon.tech/:path*"
+    },
+    {
+      "source": "/neon-auth/:path*",
+      "destination": "https://ep-dawn-water-bn64pa2l.neonauth.c-10.us-east-2.aws.neon.tech/neondb/auth/:path*"
+    },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

@@ -1,9 +1,18 @@
 import { createAuthClient } from '@neon/auth';
 import { createRealtimeClient } from '@neon/realtime/client';
 
-export const NEON_FUNCTION_URL = (import.meta.env.VITE_NEON_FUNCTION_URL || '').replace(/\/+$/, '');
-export const NEON_REALTIME_URL = (import.meta.env.VITE_NEON_REALTIME_URL || '').replace(/\/+$/, '');
-export const NEON_AUTH_URL = (import.meta.env.VITE_NEON_AUTH_URL || '').replace(/\/+$/, '');
+function resolvePublicUrl(raw) {
+  const trimmed = (raw || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/') && typeof window !== 'undefined') {
+    return `${window.location.origin}${trimmed}`;
+  }
+  return trimmed;
+}
+
+export const NEON_FUNCTION_URL = resolvePublicUrl(import.meta.env.VITE_NEON_FUNCTION_URL);
+export const NEON_REALTIME_URL = (import.meta.env.VITE_NEON_REALTIME_URL || '').trim().replace(/\/+$/, '');
+export const NEON_AUTH_URL = resolvePublicUrl(import.meta.env.VITE_NEON_AUTH_URL);
 
 export const isNeonRealtimeEnabled = Boolean(NEON_FUNCTION_URL && NEON_REALTIME_URL);
 export const isNeonAuthEnabled = Boolean(NEON_AUTH_URL);
