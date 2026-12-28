@@ -9,7 +9,7 @@ import {
   Upload,
   XCircle,
 } from 'lucide-react';
-import { api, extractErrorMessage } from '../api/client';
+import { api, clearAdminSessionToken, extractErrorMessage, setAdminSessionToken } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import { downloadBlob } from '../utils/export';
@@ -62,6 +62,7 @@ export default function AdminPanel() {
       setHealth(hl.data || null);
     } catch (err) {
       if (err?.response?.status === 401) {
+        clearAdminSessionToken();
         setAuthState((prev) => ({ ...prev, authenticated: false, user: null }));
       } else {
         notify(extractErrorMessage(err), 'error');
@@ -86,6 +87,7 @@ export default function AdminPanel() {
     try {
       const res = await api.post('/api/auth/login', { username, password });
       setPassword('');
+      if (res.data?.token) setAdminSessionToken(res.data.token);
       setAuthState({ loading: false, configured: true, authenticated: true, user: res.data?.user || { username } });
       notify('Signed in to Admin Console.', 'success');
     } catch (err) {
@@ -99,6 +101,7 @@ export default function AdminPanel() {
     try {
       await api.post('/api/auth/logout');
     } finally {
+      clearAdminSessionToken();
       setAuthState((prev) => ({ ...prev, authenticated: false, user: null }));
       setOverview(null);
       notify('Signed out.', 'info');

@@ -16,6 +16,33 @@ export function getClientId() {
   }
 }
 
+const ADMIN_TOKEN_KEY = 'crimesafe_admin_token';
+
+export function getAdminSessionToken() {
+  try {
+    return sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAdminSessionToken(token) {
+  try {
+    if (token) sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
+    else sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearAdminSessionToken() {
+  try {
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export const api = axios.create({
   baseURL: API_URL,
   withCredentials: true,
@@ -28,6 +55,10 @@ export const api = axios.create({
 api.interceptors.request.use((config) => {
   config.headers = config.headers || {};
   config.headers['X-Client-Id'] = getClientId();
+  const adminToken = getAdminSessionToken();
+  if (adminToken && !config.headers.Authorization) {
+    config.headers.Authorization = `Bearer ${adminToken}`;
+  }
   return config;
 });
 

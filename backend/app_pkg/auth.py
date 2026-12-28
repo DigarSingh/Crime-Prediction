@@ -153,6 +153,11 @@ def get_authenticated_admin() -> dict | None:
         }
 
 
+def _cookie_samesite() -> str:
+    # Cross-origin HTTPS deploys (Vercel -> Render) require SameSite=None; Secure.
+    return "None" if Config.COOKIE_SECURE else "Lax"
+
+
 def attach_session_cookie(response: Response, raw_token: str, expires_at: datetime) -> Response:
     response.set_cookie(
         SESSION_COOKIE_NAME,
@@ -160,14 +165,20 @@ def attach_session_cookie(response: Response, raw_token: str, expires_at: dateti
         expires=expires_at,
         httponly=True,
         secure=Config.COOKIE_SECURE,
-        samesite="Lax",
+        samesite=_cookie_samesite(),
         path="/",
     )
     return response
 
 
 def clear_session_cookie(response: Response) -> Response:
-    response.delete_cookie(SESSION_COOKIE_NAME, path="/", samesite="Lax", httponly=True)
+    response.delete_cookie(
+        SESSION_COOKIE_NAME,
+        path="/",
+        samesite=_cookie_samesite(),
+        secure=Config.COOKIE_SECURE,
+        httponly=True,
+    )
     return response
 
 

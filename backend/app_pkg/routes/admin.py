@@ -97,6 +97,8 @@ def login():
             "success": True,
             "user": {"username": user.username, "role": user.role},
             "expires_at": expires_at.isoformat(),
+            # Also returned for cross-origin browsers (e.g. Brave Shields) that block 3rd-party cookies.
+            "token": raw_token,
         }
     )
     return attach_session_cookie(resp, raw_token, expires_at)
