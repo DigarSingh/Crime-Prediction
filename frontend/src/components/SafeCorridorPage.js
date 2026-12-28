@@ -317,7 +317,7 @@ export default function SafeCorridorPage() {
     Promise.all([
       api.get('/hotspots').catch(() => ({ data: { hotspots: [] } })),
       api.get('/api/police-stations?limit=60').catch(() => ({ data: { stations: [] } })),
-      isNeonFunctionEnabled()
+      isNeonFunctionEnabled
         ? fetchNeonReports(40, { includeCoords: true }).catch(() => ({ reports: [] }))
         : api.get('/api/user-reports').catch(() => ({ data: { reports: [] } })),
     ]).then(([hsRes, stRes, rpRes]) => {
