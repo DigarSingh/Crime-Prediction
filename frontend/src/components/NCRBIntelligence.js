@@ -284,25 +284,25 @@ export default function NCRBIntelligence() {
         ) : (
           <>
             <StatCell
-              label="Ensemble Volume R² (log)"
+              label={t.ncrbKpiR2}
               value={overview?.model_summary?.r2_log != null ? overview.model_summary.r2_log.toFixed(4) : '—'}
               tone="low"
               detail={`${regEns?.selected_architecture || overview?.model_summary?.volume_model || 'Hybrid'} · raw R² ${overview?.model_summary?.r2_raw?.toFixed(2) ?? '—'}`}
             />
             <StatCell
-              label="Risk-Tier Accuracy (3-Class)"
+              label={t.ncrbKpiTierAcc}
               value={overview?.model_summary?.tier_accuracy != null ? `${(overview.model_summary.tier_accuracy * 100).toFixed(2)}%` : '—'}
               tone="accent"
               detail={`AUC ${overview?.model_summary?.tier_roc_auc?.toFixed(4) ?? '—'} · ECE ${clfEns?.selected_test_metrics?.ece?.toFixed(4) ?? '—'}`}
             />
             <StatCell
-              label="High-Risk Detector AUC"
+              label={t.ncrbKpiAuc}
               value={overview?.model_summary?.binary_roc_auc != null ? overview.model_summary.binary_roc_auc.toFixed(4) : '—'}
               tone="med"
               detail={`Acc ${((overview?.model_summary?.binary_accuracy ?? 0) * 100).toFixed(1)}% · Brier ${binEns?.brier?.toFixed(4) ?? '—'}`}
             />
             <StatCell
-              label="Official Coverage"
+              label={t.ncrbKpiCoverage}
               value={`${summary?.districts_count ?? 0} dist.`}
               detail={`${summary?.states_count ?? 0} states/UTs · ${formatNumber(summary?.forecast_2023)} est. 2023`}
             />
@@ -315,8 +315,8 @@ export default function NCRBIntelligence() {
         <Card padding="p-5" className="space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-ink">National Trend (2017–2022 Actual → 2023 Ensemble Forecast)</h2>
-              <p className="text-xs text-ink-secondary">Summed across {summary?.states_count ?? 36} states/UTs (25 official categories)</p>
+              <h2 className="text-sm font-bold text-ink">{t.ncrbTrendTitle}</h2>
+              <p className="text-xs text-ink-secondary">{t.ncrbTrendDesc}</p>
             </div>
             {summary?.yoy_2022_2023_pct != null ? (
               <Badge tone="low" className="whitespace-nowrap shrink-0">
@@ -373,8 +373,8 @@ export default function NCRBIntelligence() {
         <Card padding="p-5" className="space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-ink">Top 2022 Crime Heads (Official NCRB)</h2>
-              <p className="text-xs text-ink-secondary">Actual reported incidents across India</p>
+              <h2 className="text-sm font-bold text-ink">{t.ncrbTopHeadsTitle}</h2>
+              <p className="text-xs text-ink-secondary">{t.ncrbTopHeadsDesc}</p>
             </div>
             <Badge tone="neutral">Archive 2</Badge>
           </div>

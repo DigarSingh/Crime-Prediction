@@ -121,7 +121,7 @@ export default function Dashboard() {
               label={t.kpiClearance}
               value={stats?.clearance_rate_pct != null ? `${stats.clearance_rate_pct.toFixed(1)}%` : '—'}
               tone="low"
-              detail="Computed from Case Closed field"
+              detail={t.kpiClearanceSub}
             />
             <StatCell
               label={t.kpiNcrbAcc}
@@ -173,7 +173,7 @@ export default function Dashboard() {
                 <h2 className="text-base font-bold text-ink">{t.offenseTitle}</h2>
                 <p className="text-xs text-ink-secondary mt-0.5">{t.offenseDesc}</p>
               </div>
-              <Badge tone="neutral" className="whitespace-nowrap shrink-0">Live CSV</Badge>
+              <Badge tone="neutral" className="whitespace-nowrap shrink-0">{t.liveCsv}</Badge>
             </div>
             {loading ? (
               <Skeleton className="h-60 w-full" />

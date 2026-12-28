@@ -28,6 +28,8 @@ export default function AdminPanel() {
   const [overview, setOverview] = useState(null);
   const [modelInfo, setModelInfo] = useState(null);
   const [health, setHealth] = useState(null);
+  const [digests, setDigests] = useState([]);
+  const [generatingDigest, setGeneratingDigest] = useState(false);
   const [dataLoading, setDataLoading] = useState(false);
 
   const [file, setFile] = useState(null);
@@ -52,14 +54,16 @@ export default function AdminPanel() {
   const loadOverview = useCallback(async () => {
     setDataLoading(true);
     try {
-      const [ov, mi, hl] = await Promise.all([
+      const [ov, mi, hl, dg] = await Promise.all([
         api.get('/api/admin/overview'),
         api.get('/api/model-info'),
         api.get('/api/health'),
+        api.get('/api/admin/digests').catch(() => ({ data: { digests: [] } })),
       ]);
       setOverview(ov.data || null);
       setModelInfo(mi.data || null);
       setHealth(hl.data || null);
+      setDigests(Array.isArray(dg.data?.digests) ? dg.data.digests : []);
     } catch (err) {
       if (err?.response?.status === 401) {
         clearAdminSessionToken();
@@ -147,6 +151,22 @@ export default function AdminPanel() {
       setUploadError(extractErrorMessage(err));
     } finally {
       setUploading(false);
+    }
+  };
+
+  const generateDigest = async () => {
+    setGeneratingDigest(true);
+    try {
+      const res = await api.post('/api/admin/digests/run');
+      notify('Safety digest snapshot recorded.', 'success');
+      if (res.data?.digest) {
+        setDigests((prev) => [res.data.digest, ...prev]);
+      }
+      loadOverview();
+    } catch (err) {
+      notify(extractErrorMessage(err), 'error');
+    } finally {
+      setGeneratingDigest(false);
     }
   };
 
@@ -411,6 +431,54 @@ export default function AdminPanel() {
           <p className="text-ink-muted leading-relaxed pt-2 border-t border-line">{modelInfo?.leakage_prevention}</p>
         </Card>
       </div>
+
+      {/* Weekly Safety Digests Snapshot Control */}
+      <Card padding="p-5" className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-ink">{t.digestsTitle}</h2>
+            <p className="text-xs text-ink-secondary">
+              Scheduled Mondays at 03:00 UTC via Neon Function Trigger (0 3 * * 1), or trigger a live Postgres snapshot below.
+            </p>
+          </div>
+          <Button variant="primary" size="sm" onClick={generateDigest} disabled={generatingDigest}>
+            <RefreshCw className={`w-3.5 h-3.5 ${generatingDigest ? 'animate-spin' : ''}`} />
+            {generatingDigest ? t.generatingDigest : t.generateDigestBtn}
+          </Button>
+        </div>
+        {digests.length === 0 ? (
+          <p className="text-xs text-ink-muted">{t.digestEmpty}</p>
+        ) : (
+          <div className="overflow-x-auto border border-line rounded-md">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-subtle text-ink-secondary border-b border-line">
+                <tr>
+                  <th className="py-2 px-2.5">Snapshot Time</th>
+                  <th className="py-2 px-2.5">Trigger</th>
+                  <th className="py-2 px-2.5 text-right">Reports</th>
+                  <th className="py-2 px-2.5 text-right">Pending</th>
+                  <th className="py-2 px-2.5 text-right">Verified</th>
+                  <th className="py-2 px-2.5 text-right">Active SOS</th>
+                  <th className="py-2 px-2.5 text-right">Lookups</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line font-mono tabular-nums">
+                {digests.slice(0, 6).map((d) => (
+                  <tr key={d.id}>
+                    <td className="py-1.5 px-2.5 whitespace-nowrap text-ink">{formatTimestamp(d.scheduled_at)}</td>
+                    <td className="py-1.5 px-2.5 text-ink-secondary">{d.summary?.trigger_name || d.invocation_id}</td>
+                    <td className="py-1.5 px-2.5 text-right">{d.total_reports}</td>
+                    <td className="py-1.5 px-2.5 text-right">{d.pending_reports}</td>
+                    <td className="py-1.5 px-2.5 text-right">{d.verified_reports}</td>
+                    <td className="py-1.5 px-2.5 text-right">{d.active_sos}</td>
+                    <td className="py-1.5 px-2.5 text-right">{d.predictions_count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

@@ -199,13 +199,29 @@
   filter: grayscale(0.45) brightness(1.06) contrast(0.9) saturate(0.55);
 }
 
-[data-theme='dark'] .leaflet-control-attribution {
-  background-color: rgba(12, 19, 24, 0.85) !important;
-  color: #9fb2bd !important;
+html[data-theme='dark'] .leaflet-control-attribution {
+  background-color: rgba(12, 19, 24, 0.88) !important;
+  color: #a9bcc7 !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-[data-theme='dark'] .leaflet-control-attribution a {
+html[data-theme='dark'] .leaflet-control-attribution a {
   color: #64b4d2 !important;
+}
+
+.leaflet-control-scale-line {
+  background-color: rgba(255, 255, 255, 0.86) !important;
+  color: #1f2d36 !important;
+  border-color: #4b5d69 !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10px !important;
+}
+
+html[data-theme='dark'] .leaflet-control-scale-line {
+  background-color: rgba(12, 19, 24, 0.88) !important;
+  color: #d6e2e8 !important;
+  border-color: rgba(203, 213, 225, 0.5) !important;
 }
 
 /* Skip link for keyboard navigation */

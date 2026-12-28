@@ -1,4 +1,4 @@
-# CrimeSafe AI v3.3 — Public Safety Intelligence & Emergency Response
+# CrimeSafe AI v3.4 — Public Safety Intelligence & Emergency Response
 
 [![CI](https://github.com/DigarSingh/Crime-Prediction/actions/workflows/ci.yml/badge.svg)](https://github.com/DigarSingh/Crime-Prediction/actions/workflows/ci.yml)
 [![Live Frontend](https://img.shields.io/badge/Live%20App-Vercel-175c76?logo=vercel&logoColor=white)](https://crime-prediction-india.vercel.app)
@@ -12,7 +12,7 @@ Transparent, privacy-first public-safety analytics, multi-scale BallTree geospat
 
 ---
 
-## Architecture Overview (v3.3)
+## Architecture Overview (v3.4)
 
 ```mermaid
 flowchart LR
@@ -30,7 +30,7 @@ flowchart LR
     API --> RTE["OSRM / Local Geodesic Router"]
 ```
 
-### Key Highlights (v3.1 – v3.3)
+### Key Highlights (v3.1 – v3.4)
 - **Full Neon Cloud Integration (`neon.ts`, `functions/safetyapi.ts`)**: Pooled vs direct (`DATABASE_URL_UNPOOLED`) PostgreSQL 18.7 connection management (`12` tables + `idx_police_stations_fts` GIN index), Node 24 serverless Function with `pg` + `attachDatabasePool`, **Neon Realtime** live query sealing with visibility-aware `15s` same-origin proxy fallback, additive **Neon Auth** citizen sessions (cross-device `citizen_watchlist`), **Neon AI Gateway** contextual brief/triage endpoints, and a live weekly **Neon Function Trigger** (`weekly-safety-digest`, `0 3 * * 1` UTC).
 - **ISP-Resilient Same-Origin Proxying (`frontend/vercel.json`)**: `/neon-api/*` and `/neon-auth/*` rewrite through Vercel to `safetyapi` so visitors on networks whose DNS blocks `*.aws.neon.tech` stay online with zero browser changes.
 - **10 Major Indian Languages (`frontend/src/i18n/`)**: Native-script switcher across desktop sidebar, mobile header, and Emergency page (`en`, `hi`, `bn`, `mr`, `ta`, `te`, `gu`, `kn`, `pa`, `ml`) with persistent `localStorage` and `<html lang>`.
@@ -38,6 +38,18 @@ flowchart LR
 - **Offline-Safe Network-First PWA (`frontend/public/sw.js` v2)**: Network-first HTML navigations ensure deployments appear immediately while excluding `/api/`, `/neon-api/`, and `/neon-auth/` from cache.
 - **Cross-Origin Admin Auth Hardening**: `SameSite=None; Secure` cookies in production + `sessionStorage` Bearer fallback (`POST /api/auth/login`), scrypt password hashing, duplicate report hints (`≤1.5 km`, `≤24h`), and rule-based triage chips.
 - **Official NCRB ETL & Hybrid Ensemble Learning**: 4,408 merged district-year rows (2017–2022, 36 states/UTs) + 2001–2014 IPC panel (10,186 rows), **Expanding-Window Temporal CV**, 36 lazy-loaded district GeoJSON drill-down files, printable/PDF district briefings (`@media print`), and downloadable `2023+` actuals drift template CSV.
+
+---
+
+## Live Screenshots
+
+| Night Watch (Dark Theme) | Safe Route Planner & Dark OSM Basemap |
+|---|---|
+| ![Night Watch Overview](docs/screenshots/home-dark.png) | ![Safe Route Planner](docs/screenshots/heatmap-route.png) |
+
+| NCRB District ML & Forecasts (Dark) | Tamil (`ta`) Localization | Mobile (`390×844`) |
+|---|---|---|
+| ![NCRB District ML](docs/screenshots/ncrb-dark.png) | ![Tamil Localization](docs/screenshots/home-tamil.png) | ![Mobile Home](docs/screenshots/home-mobile.png) |
 
 ---
 
@@ -99,6 +111,16 @@ flowchart LR
 | Task B: Daily city volume forecast (Ridge vs Dummy) | Not modeled | **`MAE = 0.6546, RMSE = 0.8832, R² = 0.4281`** vs Dummy `R² = 0.0000` |
 
 > **Dataset Transparency:** `crime_dataset_india.csv` (40,160 rows, 29 cities, `2020-01-01` to `2024-07-31`) is a synthetic benchmark with one record/hour and statistically uniform categories (`χ² p = 0.93`), hours (`p = 0.35`), and weekdays (`p = 1.00`). Coordinates are synthetically dispersed (`σ ≈ 550 m`) around real municipal locality centroids. Only city incident volumes carry meaningful predictive signal.
+
+---
+
+### 2023+ NCRB Actuals Drift Scoring
+- Included archives in `DataSets/` cover `2001–2014` and `2017–2022` (`0` fabricated 2023 actuals are shipped).
+- Official *Crime in India 2023* district tables are released by NCRB as PDF/e-Book reports rather than bulk CSV downloads on `ncrb.gov.in` or `data.gov.in`.
+- To score true out-of-sample drift once you extract official 2023+ rows from NCRB PDFs or state police portals:
+  1. Download the schema template from `/ncrb` (**Template CSV**) or `GET /api/ncrb/actuals-template`.
+  2. Run `python backend/ingest_ncrb_actuals.py path/to/ncrb_2023_actuals.csv` (add `--append --retrain` to extend the panel and retrain).
+  3. GitHub Actions workflow `.github/workflows/ncrb-drift-check.yml` automates drift reporting.
 
 ---
 
@@ -203,7 +225,8 @@ npm run test:e2e   # requires backend on :5000 and frontend on :3000
 | `GET` | `/api/ncrb/metrics`, `/api/ncrb/ensemble-report`, `/api/ncrb/export` | Public | Full Temporal-CV ensemble benchmarks, diversity matrices, CSV export |
 | `POST` | `/api/ncrb/predict` | Public (rate-limited) | Live hybrid ensemble what-if inference with base-model breakdown & latency |
 | `POST` | `/api/auth/login`, `/api/auth/logout`, `GET /api/auth/status`, `/api/auth/me` | Public / Session | Scrypt login, HttpOnly cookie session management |
-| `GET` | `/api/admin/overview`, `/api/admin/audit-logs` | Admin | Reports, SOS, uploads, and audit log viewer |
+| `GET` | `/api/admin/overview`, `/api/admin/audit-logs`, `/api/admin/digests` | Admin | Reports, SOS, uploads, audit logs, and safety digests |
+| `POST` | `/api/admin/digests/run` | Admin | Generate & persist a live aggregated safety snapshot on demand |
 | `PATCH` | `/api/admin/reports/<id>`, `/api/admin/sos/<id>` | Admin | Report moderation & SOS lifecycle status |
 | `POST` | `/upload` / `/api/upload` | Admin | Validated CSV ingestion (UTF-8, 10 MB cap, safe path) |
 | `GET` | `/api/ncrb/actuals-template` | Public | Downloadable 2023+ actuals CSV template for drift scoring |

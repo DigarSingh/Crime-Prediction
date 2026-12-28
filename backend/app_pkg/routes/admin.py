@@ -10,6 +10,7 @@ Authenticated Admin Console routes:
 from __future__ import annotations
 
 import os
+import uuid
 from datetime import datetime, timezone
 
 import pandas as pd
@@ -30,7 +31,7 @@ from app_pkg.auth import (
     verify_admin_credentials,
 )
 from app_pkg.db import db_session
-from app_pkg.models import AuditLog, IncidentReport, PredictionHistory, SosAlert, UploadedDataset
+from app_pkg.models import AuditLog, IncidentReport, PredictionHistory, SafetyDigest, SosAlert, UploadedDataset
 from app_pkg.security import (
     ALLOWED_REPORT_STATUSES,
     ALLOWED_SOS_STATUSES,
@@ -375,3 +376,68 @@ def get_audit_logs():
             .all()
         ]
     return jsonify({"success": True, "count": len(rows), "audit_logs": rows})
+
+
+@bp.route("/api/admin/digests", methods=["GET"])
+@require_admin
+def list_admin_digests():
+    limit = min(24, max(1, request.args.get("limit", default=10, type=int)))
+    with db_session() as session:
+        rows = [
+            d.to_dict()
+            for d in session.execute(select(SafetyDigest).order_by(desc(SafetyDigest.scheduled_at)).limit(limit))
+            .scalars()
+            .all()
+        ]
+    return jsonify({"success": True, "count": len(rows), "digests": rows})
+
+
+@bp.route("/api/admin/digests/run", methods=["POST"])
+@require_admin
+def run_admin_digest():
+    """Generate and persist a real aggregated safety snapshot on demand."""
+    now = datetime.now(timezone.utc)
+    inv_id = f"manual-{now.strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
+    with db_session() as session:
+        total_reports = int(session.execute(select(func.count(IncidentReport.id))).scalar_one())
+        pending_reports = int(
+            session.execute(select(func.count(IncidentReport.id)).where(IncidentReport.status == "PENDING")).scalar_one()
+        )
+        verified_reports = int(
+            session.execute(select(func.count(IncidentReport.id)).where(IncidentReport.status == "VERIFIED")).scalar_one()
+        )
+        active_sos = int(
+            session.execute(select(func.count(SosAlert.id)).where(SosAlert.status == "ACTIVE")).scalar_one()
+        )
+        predictions_count = int(session.execute(select(func.count(PredictionHistory.id))).scalar_one())
+        summary = {
+            "trigger_name": "admin-manual-snapshot",
+            "triggered_by": g.admin["username"],
+            "generated_at": now.isoformat(),
+            "reports_breakdown": {
+                "total": total_reports,
+                "pending": pending_reports,
+                "verified": verified_reports,
+            },
+        }
+        digest = SafetyDigest(
+            invocation_id=inv_id,
+            scheduled_at=now,
+            total_reports=total_reports,
+            pending_reports=pending_reports,
+            verified_reports=verified_reports,
+            active_sos=active_sos,
+            predictions_count=predictions_count,
+            summary_json=summary,
+        )
+        session.add(digest)
+        session.flush()
+        payload = digest.to_dict()
+
+    record_audit(
+        g.admin["username"],
+        "WEEKLY_DIGEST_GENERATED",
+        f"digest:{payload['id']}",
+        f"reports={payload['total_reports']} pending={payload['pending_reports']} sos={payload['active_sos']}",
+    )
+    return jsonify({"success": True, "digest": payload}), 201
