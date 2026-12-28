@@ -12,11 +12,11 @@ waitress>=3.0.0
 # Data & Machine Learning
 numpy>=1.26.0
 pandas>=2.2.0
-scikit-learn>=1.5.0
+scikit-learn>=1.9.0,<1.10.0
 scipy>=1.13.0
 joblib>=1.4.0
 shapely>=2.0.4
-xgboost>=2.1.0
+xgboost>=3.4.0,<3.5.0
 
 # Optional Production Extras (install only if needed):
 # gunicorn>=22.0.0          # Linux/Docker WSGI server

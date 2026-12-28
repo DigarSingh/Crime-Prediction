@@ -102,18 +102,26 @@ class NCRBService:
                     with open(em_path, "r", encoding="utf-8") as fh:
                         self.ensemble_report = json.load(fh)
                 if eb_path.exists():
-                    self.ensemble_bundle = joblib.load(eb_path)
-                    # Precompute 2023 causal feature vectors once for fast live inference
-                    f23 = build_forecast_frame(self.panel_df)
-                    self._f23_lookup = {
-                        (int(r["state_code"]), int(r["district_code"])): r
-                        for _, r in f23.iterrows()
-                    }
-                    # Warm up the serialized ensemble once so first HTTP call avoids cold jitter
-                    self.available = True
-                    if self._f23_lookup:
-                        warm_sc, warm_dc = next(iter(self._f23_lookup.keys()))
-                        self.predict_live(warm_sc, warm_dc, 0.0)
+                    try:
+                        self.ensemble_bundle = joblib.load(eb_path)
+                        # Precompute 2023 causal feature vectors once for fast live inference
+                        f23 = build_forecast_frame(self.panel_df)
+                        self._f23_lookup = {
+                            (int(r["state_code"]), int(r["district_code"])): r
+                            for _, r in f23.iterrows()
+                        }
+                        # Warm up the serialized ensemble once so first HTTP call avoids cold jitter
+                        self.available = True
+                        if self._f23_lookup:
+                            warm_sc, warm_dc = next(iter(self._f23_lookup.keys()))
+                            self.predict_live(warm_sc, warm_dc, 0.0)
+                    except Exception as ens_exc:
+                        logger.warning(
+                            "Hybrid ensemble bundle failed to load (%s); CSV analytics & forecasts remain active.",
+                            ens_exc,
+                        )
+                        self.ensemble_bundle = None
+                        self._f23_lookup = {}
                 else:
                     self.ensemble_bundle = None
                     self._f23_lookup = {}
