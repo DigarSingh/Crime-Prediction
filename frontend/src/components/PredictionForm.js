@@ -641,11 +641,19 @@ export default function PredictionForm() {
 
           {/* Safe Route Comparator */}
           <Card padding="p-4" className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-xs font-bold text-ink inline-flex items-center gap-1.5">
                 <RouteIcon className="w-3.5 h-3.5 text-accent" /> {t.predSafeRouteTitle}
               </h2>
-              {routeResult && <Badge tone="neutral">{routeResult.provider.replace(/_/g, ' ')}</Badge>}
+              <div className="flex items-center gap-2">
+                {routeResult && <Badge tone="neutral">{routeResult.provider.replace(/_/g, ' ')}</Badge>}
+                <Link
+                  to={`/safe-route?aLat=${encodeURIComponent(latStr)}&aLon=${encodeURIComponent(lonStr)}&bLat=${encodeURIComponent(destLat)}&bLon=${encodeURIComponent(destLon)}`}
+                  className="text-[11px] font-semibold text-accent hover:underline whitespace-nowrap"
+                >
+                  Open full A/B map planner →
+                </Link>
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <input

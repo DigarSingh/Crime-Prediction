@@ -10,6 +10,7 @@ import { ToastProvider } from './context/ToastContext';
 const Dashboard = lazy(() => import('./components/Dashboard'));
 const PredictionForm = lazy(() => import('./components/PredictionForm'));
 const CrimeHeatmap = lazy(() => import('./components/CrimeHeatmap'));
+const SafeCorridorPage = lazy(() => import('./components/SafeCorridorPage'));
 const EmergencyResponse = lazy(() => import('./components/EmergencyResponse'));
 const CrimeAnalytics = lazy(() => import('./components/CrimeAnalytics'));
 const NCRBIntelligence = lazy(() => import('./components/NCRBIntelligence'));
@@ -45,6 +46,7 @@ export default function App() {
                     <Route path="/" element={<Dashboard />} />
                     <Route path="/predict" element={<PredictionForm />} />
                     <Route path="/heatmap" element={<CrimeHeatmap fullPage={true} />} />
+                    <Route path="/safe-route" element={<SafeCorridorPage />} />
                     <Route path="/emergency" element={<EmergencyResponse />} />
                     <Route path="/analytics" element={<CrimeAnalytics />} />
                     <Route path="/ncrb" element={<NCRBIntelligence />} />

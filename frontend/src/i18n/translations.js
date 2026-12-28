@@ -5,6 +5,7 @@ export const BASE_EN = {
     '/': 'Overview',
     '/predict': 'Risk Prediction',
     '/heatmap': 'Hotspot Map',
+    '/safe-route': 'Safe Route',
     '/emergency': 'Emergency',
     '/analytics': 'Analytics & ML',
     '/ncrb': 'NCRB District ML',
@@ -205,6 +206,14 @@ export const BASE_EN = {
   generateDigestBtn: 'Generate Digest Now',
   generatingDigest: 'Generating...',
   digestEmpty: 'No snapshots recorded yet. Click Generate Digest Now or wait for Monday 03:00 UTC.',
+  safeRouteTitle: 'Safe Corridor Comparison',
+  safeRouteDesc: 'Pick Point A and Point B on the map, drag pins to adjust, and inspect every corridor scored against indexed hotspots, police stations, and community reports.',
+  pointALabel: 'Point A — Origin',
+  pointBLabel: 'Point B — Destination',
+  departureTime: 'Departure Time',
+  quickCorridors: 'Quick Corridor Presets',
+  swapPoints: 'Swap A ↔ B',
+  copyLink: 'Copy Link',
   helplines: [
     { name: 'National Emergency', number: '112', desc: 'Unified Police, Fire & Medical dispatch', primary: true },
     { name: 'Police Control Room', number: '100', desc: 'Immediate law enforcement assistance', primary: true },
@@ -217,7 +226,7 @@ export const BASE_EN = {
 export const LOCALE_OVERRIDES = {
   hi: {
     brandSub: 'नागरिक सुरक्षा एटलस',
-    nav: { '/': 'अवलोकन', '/predict': 'जोखिम अनुमान', '/heatmap': 'हॉटस्पॉट मानचित्र', '/emergency': 'आपातकाल', '/analytics': 'विश्लेषण एवं ML', '/ncrb': 'NCRB जिला ML', '/admin': 'प्रशासन कंसोल', '/about': 'पद्धति एवं नीति' },
+    nav: { '/': 'अवलोकन', '/predict': 'जोखिम अनुमान', '/heatmap': 'हॉटस्पॉट मानचित्र', '/safe-route': 'सुरक्षित मार्ग', '/emergency': 'आपातकाल', '/analytics': 'विश्लेषण एवं ML', '/ncrb': 'NCRB जिला ML', '/admin': 'प्रशासन कंसोल', '/about': 'पद्धति एवं नीति' },
     apiOnline: 'API सक्रिय', apiOffline: 'API ऑफ़लाइन', apiChecking: 'API जांच जारी',
     footerCharterLead: 'अनुमान का अर्थ आरोप नहीं है।',
     footerCharterText: 'ये सांख्यिकीय अनुमान केवल सुरक्षा जागरूकता के लिए ऐतिहासिक घनत्व को दर्शाते हैं।',
@@ -268,6 +277,8 @@ export const LOCALE_OVERRIDES = {
     ncrbTrendTitle: 'राष्ट्रीय रुझान (2017–2022 वास्तविक → 2023 पूर्वानुमान)', ncrbTrendDesc: '36 राज्यों/UT में योग (25 आधिकारिक श्रेणियां)',
     ncrbTopHeadsTitle: 'शीर्ष 2022 अपराध श्रेणियां (NCRB)', ncrbTopHeadsDesc: 'भारत में दर्ज वास्तविक मामले',
     generateDigestBtn: 'अभी सारांश बनाएं', generatingDigest: 'बन रहा है...', digestEmpty: 'अभी कोई स्नैपशॉट दर्ज नहीं है।',
+    safeRouteTitle: 'सुरक्षित मार्ग तुलना', safeRouteDesc: 'मानचित्र पर बिंदु A और B चुनें और प्रत्येक मार्ग की सुरक्षा जानकारी देखें।',
+    pointALabel: 'बिंदु A — प्रारंभ', pointBLabel: 'बिंदु B — गंतव्य', departureTime: 'प्रस्थान समय', quickCorridors: 'त्वरित मार्ग', swapPoints: 'A ↔ B बदलें', copyLink: 'लिंक कॉपी करें',
     helplines: [
       { name: 'राष्ट्रीय आपातकाल', number: '112', desc: 'पुलिस, अग्निशमन और चिकित्सा सहायता', primary: true },
       { name: 'पुलिस नियंत्रण कक्ष', number: '100', desc: 'तत्काल पुलिस सहायता', primary: true },
@@ -278,7 +289,7 @@ export const LOCALE_OVERRIDES = {
   },
   bn: {
     brandSub: 'নাগরিক নিরাপত্তা অ্যাটলাস',
-    nav: { '/': 'সারসংক্ষেপ', '/predict': 'ঝুঁকি পূর্বাভাস', '/heatmap': 'হটস্পট মানচিত্র', '/emergency': 'জরুরি', '/analytics': 'বিশ্লেষণ ও ML', '/ncrb': 'NCRB জেলা ML', '/admin': 'অ্যাডমিন কনসোল', '/about': 'পদ্ধতি ও নীতি' },
+    nav: { '/': 'সারসংক্ষেপ', '/predict': 'ঝুঁকি পূর্বাভাস', '/heatmap': 'হটস্পট মানচিত্র', '/safe-route': 'নিরাপদ রুট', '/emergency': 'জরুরি', '/analytics': 'বিশ্লেষণ ও ML', '/ncrb': 'NCRB জেলা ML', '/admin': 'অ্যাডমিন কনসোল', '/about': 'পদ্ধতি ও নীতি' },
     apiOnline: 'API সক্রিয়', apiOffline: 'API অফলাইন', apiChecking: 'API যাচাই চলছে',
     footerCharterLead: 'পূর্বাভাস মানে অভিযোগ নয়।', footerCharterText: 'পরিসংখ্যানগত অনুমান কেবল নিরাপত্তা সচেতনতার জন্য।',
     footerMethodology: 'পদ্ধতি ও নৈতিকতা', footerHelpline: 'হেল্পলাইন 112', emergencyBtn: 'জরুরি 112',
@@ -328,6 +339,8 @@ export const LOCALE_OVERRIDES = {
     ncrbTrendTitle: 'জাতীয় প্রবণতা (2017–2022 প্রকৃত → 2023 পূর্বাভাস)', ncrbTrendDesc: '৩৬ রাজ্য/UT-তে মোট (২৫টি বিভাগ)',
     ncrbTopHeadsTitle: 'শীর্ষ 2022 অপরাধ বিভাগ (NCRB)', ncrbTopHeadsDesc: 'ভারতে নথিভুক্ত প্রকৃত ঘটনা',
     generateDigestBtn: 'এখনই সারসংক্ষেপ তৈরি করুন', generatingDigest: 'তৈরি হচ্ছে...', digestEmpty: 'এখনো কোনো স্ন্যাপশট নেই।',
+    safeRouteTitle: 'নিরাপদ রুট তুলনা', safeRouteDesc: 'মানচিত্রে পয়েন্ট A ও B বেছে নিন এবং সম্পূর্ণ রুট তথ্য দেখুন।',
+    pointALabel: 'পয়েন্ট A — শুরু', pointBLabel: 'পয়েন্ট B — গন্তব্য', departureTime: 'যাত্রার সময়', quickCorridors: 'দ্রুত রুট', swapPoints: 'A ↔ B বদল', copyLink: 'লিঙ্ক কপি',
     helplines: [
       { name: 'জাতীয় জরুরি', number: '112', desc: 'পুলিশ, দমকল ও চিকিৎসা', primary: true },
       { name: 'পুলিশ কন্ট্রোল রুম', number: '100', desc: 'তাৎক্ষণিক পুলিশ সহায়তা', primary: true },
@@ -338,7 +351,7 @@ export const LOCALE_OVERRIDES = {
   },
   mr: {
     brandSub: 'नागरी सुरक्षा नकाशा',
-    nav: { '/': 'आढावा', '/predict': 'जोखीम अंदाज', '/heatmap': 'हॉटस्पॉट नकाशा', '/emergency': 'आपत्काल', '/analytics': 'विश्लेषण आणि ML', '/ncrb': 'NCRB जिल्हा ML', '/admin': 'प्रशासन कन्सोल', '/about': 'पद्धत व नीती' },
+    nav: { '/': 'आढावा', '/predict': 'जोखीम अंदाज', '/heatmap': 'हॉटस्पॉट नकाशा', '/safe-route': 'सुरक्षित मार्ग', '/emergency': 'आपत्काल', '/analytics': 'विश्लेषण आणि ML', '/ncrb': 'NCRB जिल्हा ML', '/admin': 'प्रशासन कन्सोल', '/about': 'पद्धत व नीती' },
     apiOnline: 'API सक्रिय', apiOffline: 'API ऑफलाइन', apiChecking: 'API तपासत आहे',
     footerCharterLead: 'अंदाज म्हणजे आरोप नव्हे.', footerCharterText: 'सांख्यिकीय अंदाज केवळ सुरक्षा जागरूकतेसाठी आहेत.',
     footerMethodology: 'पद्धत आणि नैतिकता', footerHelpline: 'हेल्पलाइन 112', emergencyBtn: 'आपत्काल 112',
@@ -388,6 +401,8 @@ export const LOCALE_OVERRIDES = {
     ncrbTrendTitle: 'राष्ट्रीय कल (2017–2022 प्रत्यक्ष → 2023 अंदाज)', ncrbTrendDesc: '36 राज्ये/UT एकत्रित (25 श्रेणी)',
     ncrbTopHeadsTitle: 'शीर्ष 2022 गुन्हे प्रकार (NCRB)', ncrbTopHeadsDesc: 'भारतातील प्रत्यक्ष नोंदवलेल्या घटना',
     generateDigestBtn: 'आता सारांश तयार करा', generatingDigest: 'तयार होत आहे...', digestEmpty: 'अजून कोणताही स्नॅपशॉट नाही.',
+    safeRouteTitle: 'सुरक्षित मार्ग तुलना', safeRouteDesc: 'नकाशावर बिंदू A आणि B निवडा आणि संपूर्ण मार्ग माहिती पहा.',
+    pointALabel: 'बिंदू A — सुरुवात', pointBLabel: 'बिंदू B — गंतव्य', departureTime: 'निघण्याची वेळ', quickCorridors: 'जलद मार्ग', swapPoints: 'A ↔ B बदला', copyLink: 'लिंक कॉपी',
     helplines: [
       { name: 'राष्ट्रीय आपत्काल', number: '112', desc: 'पोलीस, अग्निशमन व रुग्णवाहिका', primary: true },
       { name: 'पोलीस नियंत्रण कक्ष', number: '100', desc: 'तात्काळ पोलीस मदत', primary: true },
@@ -398,7 +413,7 @@ export const LOCALE_OVERRIDES = {
   },
   ta: {
     brandSub: 'குடிமக்கள் பாதுகாப்பு அட்லஸ்',
-    nav: { '/': 'மேலோட்டம்', '/predict': 'ஆபத்து கணிப்பு', '/heatmap': 'ஹாட்ஸ்பாட் வரைபடம்', '/emergency': 'அவசரம்', '/analytics': 'பகுப்பாய்வு & ML', '/ncrb': 'NCRB மாவட்ட ML', '/admin': 'நிர்வாகம்', '/about': 'முறை & நெறி' },
+    nav: { '/': 'மேலோட்டம்', '/predict': 'ஆபத்து கணிப்பு', '/heatmap': 'ஹாட்ஸ்பாட் வரைபடம்', '/safe-route': 'பாதுகாப்பு பாதை', '/emergency': 'அவசரம்', '/analytics': 'பகுப்பாய்வு & ML', '/ncrb': 'NCRB மாவட்ட ML', '/admin': 'நிர்வாகம்', '/about': 'முறை & நெறி' },
     apiOnline: 'API இயங்குகிறது', apiOffline: 'API ஆஃப்லைன்', apiChecking: 'சரிபார்க்கிறது',
     footerCharterLead: 'கணிப்பு என்பது குற்றச்சாட்டு அல்ல.', footerCharterText: 'புள்ளிவிவர மதிப்பீடுகள் பாதுகாப்பு விழிப்புணர்விற்கு மட்டுமே.',
     footerMethodology: 'முறை மற்றும் நெறிமுறை', footerHelpline: 'உதவி 112', emergencyBtn: 'அவசரம் 112',
@@ -448,6 +463,8 @@ export const LOCALE_OVERRIDES = {
     ncrbTrendTitle: 'தேசிய போக்கு (2017–2022 → 2023 கணிப்பு)', ncrbTrendDesc: '36 மாநிலங்கள்/UT மொத்தம் (25 வகைகள்)',
     ncrbTopHeadsTitle: 'முக்கிய 2022 குற்ற வகைகள் (NCRB)', ncrbTopHeadsDesc: 'இந்தியாவில் பதிவான உண்மையான சம்பவங்கள்',
     generateDigestBtn: 'இப்போது சுருக்கம் உருவாக்கு', generatingDigest: 'உருவாக்குகிறது...', digestEmpty: 'இதுவரை சுருக்கங்கள் இல்லை.',
+    safeRouteTitle: 'பாதுகாப்பான பாதை ஒப்பீடு', safeRouteDesc: 'வரைபடத்தில் புள்ளி A மற்றும் B தேர்வு செய்து முழு பாதை விவரங்களைப் பார்க்கவும்.',
+    pointALabel: 'புள்ளி A — புறப்பாடு', pointBLabel: 'புள்ளி B — சேருமிடம்', departureTime: 'புறப்படும் நேரம்', quickCorridors: 'விரைவு பாதைகள்', swapPoints: 'A ↔ B மாற்று', copyLink: 'இணைப்பை நகலெடு',
     helplines: [
       { name: 'தேசிய அவசரம்', number: '112', desc: 'காவல், தீ & மருத்துவ உதவி', primary: true },
       { name: 'காவல் கட்டுப்பாட்டு அறை', number: '100', desc: 'உடனடி காவல் உதவி', primary: true },
@@ -458,7 +475,7 @@ export const LOCALE_OVERRIDES = {
   },
   te: {
     brandSub: 'పౌర భద్రతా అట్లాస్',
-    nav: { '/': 'అవలోకనం', '/predict': 'ప్రమాద అంచనా', '/heatmap': 'హాట్‌స్పాట్ మ్యాప్', '/emergency': 'అత్యవసరం', '/analytics': 'విశ్లేషణ & ML', '/ncrb': 'NCRB జిల్లా ML', '/admin': 'అడ్మిన్ కన్సోల్', '/about': 'పద్ధతి & నీతి' },
+    nav: { '/': 'అవలోకనం', '/predict': 'ప్రమాద అంచనా', '/heatmap': 'హాట్‌స్పాట్ మ్యాప్', '/safe-route': 'సురక్షిత మార్గం', '/emergency': 'అత్యవసరం', '/analytics': 'విశ్లేషణ & ML', '/ncrb': 'NCRB జిల్లా ML', '/admin': 'అడ్మిన్ కన్సోల్', '/about': 'పద్ధతి & నీతి' },
     apiOnline: 'API సక్రియం', apiOffline: 'API ఆఫ్‌లైన్', apiChecking: 'తనిఖీ చేస్తోంది',
     footerCharterLead: 'అంచనా ఆరోపణ కాదు.', footerCharterText: 'గణాంక అంచనాలు భద్రతా అవగాహన కోసం మాత్రమే.',
     footerMethodology: 'పద్ధతి & నైతికత', footerHelpline: 'హెల్ప్‌లైన్ 112', emergencyBtn: 'అత్యవసరం 112',
@@ -508,6 +525,8 @@ export const LOCALE_OVERRIDES = {
     ncrbTrendTitle: 'జాతీయ పోకడ (2017–2022 → 2023 అంచనా)', ncrbTrendDesc: '36 రాష్ట్రాలు/UT మొత్తం (25 వర్గాలు)',
     ncrbTopHeadsTitle: 'ప్రధాన 2022 నేర వర్గాలు (NCRB)', ncrbTopHeadsDesc: 'భారతదేశంలో నమోదైన వాస్తవ సంఘటనలు',
     generateDigestBtn: 'ఇప్పుడు సారాంశం రూపొందించు', generatingDigest: 'రూపొందిస్తోంది...', digestEmpty: 'ఇంకా స్నాప్‌షాట్లు లేవు.',
+    safeRouteTitle: 'సురక్షిత మార్గ పోలిక', safeRouteDesc: 'మ్యాప్‌లో పాయింట్ A మరియు B ఎంచుకుని పూర్తి మార్గ వివరాలు చూడండి.',
+    pointALabel: 'పాయింట్ A — ప్రారంభం', pointBLabel: 'పాయింట్ B — గమ్యం', departureTime: 'బయలుదేరే సమయం', quickCorridors: 'త్వరిత మార్గాలు', swapPoints: 'A ↔ B మార్చు', copyLink: 'లింక్ కాపీ',
     helplines: [
       { name: 'జాతీయ అత్యవసరం', number: '112', desc: 'పోలీస్, అగ్ని & వైద్యం', primary: true },
       { name: 'పోలీస్ కంట్రోల్ రూమ్', number: '100', desc: 'తక్షణ పోలీస్ సహాయం', primary: true },
@@ -518,7 +537,7 @@ export const LOCALE_OVERRIDES = {
   },
   gu: {
     brandSub: 'નાગરિક સુરક્ષા એટલસ',
-    nav: { '/': 'ઝાંખી', '/predict': 'જોખમ આગાહી', '/heatmap': 'હોટસ્પોટ નકશો', '/emergency': 'કટોકટી', '/analytics': 'વિશ્લેષણ & ML', '/ncrb': 'NCRB જિલ્લા ML', '/admin': 'એડમિન', '/about': 'પદ્ધતિ & નીતિ' },
+    nav: { '/': 'ઝાંખી', '/predict': 'જોખમ આગાહી', '/heatmap': 'હોટસ્પોટ નકશો', '/safe-route': 'સુરક્ષિત માર્ગ', '/emergency': 'કટોકટી', '/analytics': 'વિશ્લેષણ & ML', '/ncrb': 'NCRB જિલ્લા ML', '/admin': 'એડમિન', '/about': 'પદ્ધતિ & નીતિ' },
     apiOnline: 'API સક્રિય', apiOffline: 'API ઓફલાઇન', apiChecking: 'તપાસી રહ્યું છે',
     footerCharterLead: 'આગાહી એ આરોપ નથી.', footerCharterText: 'આંકડાકીય અંદાજો માત્ર સુરક્ષા જાગૃતિ માટે છે.',
     footerMethodology: 'પદ્ધતિ અને નૈતિકતા', footerHelpline: 'હેલ્પલાઇન 112', emergencyBtn: 'કટોકટી 112',
@@ -568,6 +587,8 @@ export const LOCALE_OVERRIDES = {
     ncrbTrendTitle: 'રાષ્ટ્રીય વલણ (2017–2022 → 2023 આગાહી)', ncrbTrendDesc: '36 રાજ્યો/UT કુલ (25 શ્રેણીઓ)',
     ncrbTopHeadsTitle: 'ટોચના 2022 ગુના પ્રકારો (NCRB)', ncrbTopHeadsDesc: 'ભારતમાં નોંધાયેલ વાસ્તવિક ઘટનાઓ',
     generateDigestBtn: 'હવે સારાંશ બનાવો', generatingDigest: 'બની રહ્યું છે...', digestEmpty: 'હજુ કોઈ સ્નેપશોટ નથી.',
+    safeRouteTitle: 'સુરક્ષિત માર્ગ તુલના', safeRouteDesc: 'નકશા પર બિંદુ A અને B પસંદ કરો અને સંપૂર્ણ માર્ગ માહિતી જુઓ.',
+    pointALabel: 'બિંદુ A — શરૂઆત', pointBLabel: 'બિંદુ B — ગંતવ્ય', departureTime: 'પ્રસ્થાન સમય', quickCorridors: 'ઝડપી માર્ગો', swapPoints: 'A ↔ B બદલો', copyLink: 'લિંક કૉપિ',
     helplines: [
       { name: 'રાષ્ટ્રીય કટોકટી', number: '112', desc: 'પોલીસ, ફાયર & એમ્બ્યુલન્સ', primary: true },
       { name: 'પોલીસ કંટ્રોલ રૂમ', number: '100', desc: 'તાત્કાલિક પોલીસ મદદ', primary: true },
@@ -578,7 +599,7 @@ export const LOCALE_OVERRIDES = {
   },
   kn: {
     brandSub: 'ನಾಗರಿಕ ಸುರಕ್ಷತಾ ಅಟ್ಲಾಸ್',
-    nav: { '/': 'ಅವಲೋಕನ', '/predict': 'ಅಪಾಯ ಊಹೆ', '/heatmap': 'ಹಾಟ್‌ಸ್ಪಾಟ್ ನಕ್ಷೆ', '/emergency': 'ತುರ್ತು', '/analytics': 'ವಿಶ್ಲೇಷಣೆ & ML', '/ncrb': 'NCRB ಜಿಲ್ಲಾ ML', '/admin': 'ನಿರ್ವಹಣೆ', '/about': 'ವಿಧಾನ & ನೀತಿ' },
+    nav: { '/': 'ಅವಲೋಕನ', '/predict': 'ಅಪಾಯ ಊಹೆ', '/heatmap': 'ಹಾಟ್‌ಸ್ಪಾಟ್ ನಕ್ಷೆ', '/safe-route': 'ಸುರಕ್ಷಿತ ಮಾರ್ಗ', '/emergency': 'ತುರ್ತು', '/analytics': 'ವಿಶ್ಲೇಷಣೆ & ML', '/ncrb': 'NCRB ಜಿಲ್ಲಾ ML', '/admin': 'ನಿರ್ವಹಣೆ', '/about': 'ವಿಧಾನ & ನೀತಿ' },
     apiOnline: 'API ಸಕ್ರಿಯ', apiOffline: 'API ಆಫ್‌ಲೈನ್', apiChecking: 'ಪರಿಶೀಲಿಸುತ್ತಿದೆ',
     footerCharterLead: 'ಊಹೆ ಆರೋಪವಲ್ಲ.', footerCharterText: 'ಅಂಕಿಅಂಶಗಳು ಸುರಕ್ಷತಾ ಅರಿವಿಗಾಗಿ ಮಾತ್ರ.',
     footerMethodology: 'ವಿಧಾನ ಮತ್ತು ನೀತಿ', footerHelpline: 'ಸಹಾಯವಾಣಿ 112', emergencyBtn: 'ತುರ್ತು 112',
@@ -628,6 +649,8 @@ export const LOCALE_OVERRIDES = {
     ncrbTrendTitle: 'ರಾಷ್ಟ್ರೀಯ ಪ್ರವೃತ್ತಿ (2017–2022 → 2023 ಊಹೆ)', ncrbTrendDesc: '36 ರಾಜ್ಯಗಳು/UT ಒಟ್ಟು (25 ವಿಭಾಗಗಳು)',
     ncrbTopHeadsTitle: 'ಪ್ರಮುಖ 2022 ಅಪರಾಧಗಳು (NCRB)', ncrbTopHeadsDesc: 'ಭಾರತದಲ್ಲಿ ದಾಖಲಾದ ನೈಜ ಘಟನೆಗಳು',
     generateDigestBtn: 'ಈಗ ಸಾರಾಂಶ ರಚಿಸಿ', generatingDigest: 'ರಚಿಸುತ್ತಿದೆ...', digestEmpty: 'ಇನ್ನೂ ಯಾವುದೇ ಸ್ನ್ಯಾಪ್‌ಶಾಟ್ ಇಲ್ಲ.',
+    safeRouteTitle: 'ಸುರಕ್ಷಿತ ಮಾರ್ಗ ಹೋಲಿಕೆ', safeRouteDesc: 'ನಕ್ಷೆಯಲ್ಲಿ ಬಿಂದು A ಮತ್ತು B ಆಯ್ಕೆಮಾಡಿ ಪೂರ್ಣ ಮಾರ್ಗದ ವಿವರಗಳನ್ನು ನೋಡಿ.',
+    pointALabel: 'ಬಿಂದು A — ಆರಂಭ', pointBLabel: 'ಬಿಂದು B — ಗಮ್ಯಸ್ಥಾನ', departureTime: 'ಹೊರಡುವ ಸಮಯ', quickCorridors: 'ತ್ವರಿತ ಮಾರ್ಗಗಳು', swapPoints: 'A ↔ B ಬದಲಾಯಿಸಿ', copyLink: 'ಲಿಂಕ್ ನಕಲಿಸಿ',
     helplines: [
       { name: 'ರಾಷ್ಟ್ರೀಯ ತುರ್ತು', number: '112', desc: 'ಪೊಲೀಸ್, ಅಗ್ನಿ & ವೈದ್ಯಕೀಯ', primary: true },
       { name: 'ಪೊಲೀಸ್ ನಿಯಂತ್ರಣ ಕೊಠಡಿ', number: '100', desc: 'ತಕ್ಷಣದ ಪೊಲೀಸ್ ಸಹಾಯ', primary: true },
@@ -638,7 +661,7 @@ export const LOCALE_OVERRIDES = {
   },
   pa: {
     brandSub: 'ਨਾਗਰਿਕ ਸੁਰੱਖਿਆ ਐਟਲਸ',
-    nav: { '/': 'ਸੰਖੇਪ', '/predict': 'ਖ਼ਤਰਾ ਅਨੁਮਾਨ', '/heatmap': 'ਹੌਟਸਪੌਟ ਨਕਸ਼ਾ', '/emergency': 'ਐਮਰਜੈਂਸੀ', '/analytics': 'ਵਿਸ਼ਲੇਸ਼ਣ & ML', '/ncrb': 'NCRB ਜ਼ਿਲ੍ਹਾ ML', '/admin': 'ਐਡਮਿਨ', '/about': 'ਵਿਧੀ & ਨੀਤੀ' },
+    nav: { '/': 'ਸੰਖੇਪ', '/predict': 'ਖ਼ਤਰਾ ਅਨੁਮਾਨ', '/heatmap': 'ਹੌਟਸਪੌਟ ਨਕਸ਼ਾ', '/safe-route': 'ਸੁਰੱਖਿਅਤ ਰਸਤਾ', '/emergency': 'ਐਮਰਜੈਂਸੀ', '/analytics': 'ਵਿਸ਼ਲੇਸ਼ਣ & ML', '/ncrb': 'NCRB ਜ਼ਿਲ੍ਹਾ ML', '/admin': 'ਐਡਮਿਨ', '/about': 'ਵਿਧੀ & ਨੀਤੀ' },
     apiOnline: 'API ਚਾਲੂ', apiOffline: 'API ਬੰਦ', apiChecking: 'ਜਾਂਚ ਜਾਰੀ',
     footerCharterLead: 'ਅਨੁਮਾਨ ਦੋਸ਼ ਨਹੀਂ ਹੈ।', footerCharterText: 'ਅੰਕੜੇ ਸਿਰਫ਼ ਸੁਰੱਖਿਆ ਜਾਗਰੂਕਤਾ ਲਈ ਹਨ।',
     footerMethodology: 'ਵਿਧੀ ਅਤੇ ਨੈਤਿਕਤਾ', footerHelpline: 'ਹੈਲਪਲਾਈਨ 112', emergencyBtn: 'ਐਮਰਜੈਂਸੀ 112',
@@ -688,6 +711,8 @@ export const LOCALE_OVERRIDES = {
     ncrbTrendTitle: 'ਰਾਸ਼ਟਰੀ ਰੁਝਾਨ (2017–2022 → 2023 ਅਨੁਮਾਨ)', ncrbTrendDesc: '36 ਰਾਜ/UT ਕੁੱਲ (25 ਸ਼੍ਰੇਣੀਆਂ)',
     ncrbTopHeadsTitle: 'ਮੁੱਖ 2022 ਅਪਰਾਧ ਸ਼੍ਰੇਣੀਆਂ (NCRB)', ncrbTopHeadsDesc: 'ਭਾਰਤ ਵਿੱਚ ਦਰਜ ਅਸਲ ਘਟਨਾਵਾਂ',
     generateDigestBtn: 'ਹੁਣੇ ਸਾਰ ਬਣਾਓ', generatingDigest: 'ਬਣ ਰਿਹਾ ਹੈ...', digestEmpty: 'ਅਜੇ ਕੋਈ ਸਨੈਪਸ਼ੌਟ ਨਹੀਂ।',
+    safeRouteTitle: 'ਸੁਰੱਖਿਅਤ ਰਸਤਾ ਤੁਲਨਾ', safeRouteDesc: 'ਨਕਸ਼ੇ ਤੇ ਬਿੰਦੂ A ਅਤੇ B ਚੁਣੋ ਤੇ ਪੂਰੀ ਰਸਤਾ ਜਾਣਕਾਰੀ ਵੇਖੋ।',
+    pointALabel: 'ਬਿੰਦੂ A — ਸ਼ੁਰੂਆਤ', pointBLabel: 'ਬਿੰਦੂ B — ਮੰਜ਼ਿਲ', departureTime: 'ਚੱਲਣ ਦਾ ਸਮਾਂ', quickCorridors: 'ਤੇਜ਼ ਰਸਤੇ', swapPoints: 'A ↔ B ਬਦਲੋ', copyLink: 'ਲਿੰਕ ਕਾਪੀ',
     helplines: [
       { name: 'ਰਾਸ਼ਟਰੀ ਐਮਰਜੈਂਸੀ', number: '112', desc: 'ਪੁਲਿਸ, ਫਾਇਰ & ਮੈਡੀਕਲ', primary: true },
       { name: 'ਪੁਲਿਸ ਕੰਟਰੋਲ ਰੂਮ', number: '100', desc: 'ਤੁਰੰਤ ਪੁਲਿਸ ਮਦਦ', primary: true },
@@ -698,7 +723,7 @@ export const LOCALE_OVERRIDES = {
   },
   ml: {
     brandSub: 'പൗര സുരക്ഷാ അറ്റ്ലസ്',
-    nav: { '/': 'അവലോകനം', '/predict': 'സാധ്യതാ പ്രവചനം', '/heatmap': 'ഹോട്ട്സ്പോട്ട് മാപ്പ്', '/emergency': 'അടിയന്തരം', '/analytics': 'വിശകലനം & ML', '/ncrb': 'NCRB ജില്ലാ ML', '/admin': 'അഡ്മിൻ', '/about': 'രീതി & നയം' },
+    nav: { '/': 'അവലോകനം', '/predict': 'സാധ്യതാ പ്രവചനം', '/heatmap': 'ഹോട്ട്സ്പോട്ട് മാപ്പ്', '/safe-route': 'സുരക്ഷിത പാത', '/emergency': 'അടിയന്തരം', '/analytics': 'വിശകലനം & ML', '/ncrb': 'NCRB ജില്ലാ ML', '/admin': 'അഡ്മിൻ', '/about': 'രീതി & നയം' },
     apiOnline: 'API സജീവം', apiOffline: 'API ഓഫ്‌ലൈൻ', apiChecking: 'പരിശോധിക്കുന്നു',
     footerCharterLead: 'പ്രവചനം ആരോപണമല്ല.', footerCharterText: 'സ്ഥിതിവിവരക്കണക്കുകൾ സുരക്ഷാ അവബോധത്തിന് മാത്രം.',
     footerMethodology: 'രീതിയും നൈതികതയും', footerHelpline: 'ഹെൽപ്പ്‌ലൈൻ 112', emergencyBtn: 'അടിയന്തരം 112',
@@ -748,6 +773,8 @@ export const LOCALE_OVERRIDES = {
     ncrbTrendTitle: 'ദേശീയ പ്രവണത (2017–2022 → 2023 പ്രവചനം)', ncrbTrendDesc: '36 സംസ്ഥാനങ്ങൾ/UT ആകെ (25 വിഭാഗങ്ങൾ)',
     ncrbTopHeadsTitle: 'പ്രധാന 2022 കുറ്റകൃത്യങ്ങൾ (NCRB)', ncrbTopHeadsDesc: 'ഇന്ത്യയിൽ രേഖപ്പെടുത്തിയ യഥാർത്ഥ സംഭവങ്ങൾ',
     generateDigestBtn: 'ഇപ്പോൾ സംഗ്രഹം സൃഷ്ടിക്കുക', generatingDigest: 'സൃഷ്ടിക്കുന്നു...', digestEmpty: 'ഇതുവരെ സ്നാപ്പ്ഷോട്ടുകൾ ഇല്ല.',
+    safeRouteTitle: 'സുരക്ഷിത പാത താരതമ്യം', safeRouteDesc: 'മാപ്പിൽ പോയിന്റ് A ഉം B ഉം തിരഞ്ഞെടുത്ത് പൂർണ്ണ വിവരങ്ങൾ കാണുക.',
+    pointALabel: 'പോയിന്റ് A — ആരംഭം', pointBLabel: 'പോയിന്റ് B — ലക്ഷ്യം', departureTime: 'യാത്രാ സമയം', quickCorridors: 'വേഗത്തിലുള്ള പാതകൾ', swapPoints: 'A ↔ B മാറ്റുക', copyLink: 'ലിങ്ക് പകർത്തുക',
     helplines: [
       { name: 'ദേശീയ അടിയന്തരം', number: '112', desc: 'പോലീസ്, ഫയർ & മെഡിക്കൽ', primary: true },
       { name: 'പോലീസ് കൺട്രോൾ റൂം', number: '100', desc: 'അടിയന്തര പോലീസ് സഹായം', primary: true },
