@@ -11,20 +11,23 @@ export const BASEMAPS = [
     fallback: 'Street',
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    filterClass: '',
   },
   {
     id: 'light',
     labelKey: 'basemapLight',
     fallback: 'Light',
-    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    filterClass: 'osm-light-filter',
   },
   {
     id: 'dark',
     labelKey: 'basemapDark',
     fallback: 'Dark',
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    filterClass: 'osm-dark-filter',
   },
   {
     id: 'satellite',
@@ -32,6 +35,7 @@ export const BASEMAPS = [
     fallback: 'Satellite',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     attribution: 'Tiles &copy; Esri',
+    filterClass: '',
   },
   {
     id: 'terrain',
@@ -39,6 +43,7 @@ export const BASEMAPS = [
     fallback: 'Terrain',
     url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
     attribution: '&copy; OpenStreetMap &copy; OpenTopoMap',
+    filterClass: '',
   },
 ];
 
@@ -62,14 +67,15 @@ export function createMarkerIcon(color, label = '', size = 28) {
 }
 
 export function getTileConfig(theme = 'light', basemapId = 'street') {
-  if (basemapId === 'street' && theme === 'dark') {
-    return {
-      ...BASEMAPS[0],
-      useDarkFilter: true,
-    };
-  }
   const found = BASEMAPS.find((b) => b.id === basemapId) || BASEMAPS[0];
-  return { ...found, useDarkFilter: false };
+  if (found.id === 'street' && theme === 'dark') {
+    return { ...found, filterClass: 'osm-dark-filter', useDarkFilter: true };
+  }
+  return {
+    ...found,
+    filterClass: found.filterClass || '',
+    useDarkFilter: found.filterClass === 'osm-dark-filter',
+  };
 }
 
 export function MapViewSync({ center, zoom }) {

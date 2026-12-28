@@ -298,7 +298,7 @@ export default function IndiaChoroplethMap({
 
       <div
         ref={mapWrapRef}
-        className={`h-[420px] rounded-md overflow-hidden border border-line relative ${tile.useDarkFilter ? 'osm-dark-filter' : ''}`}
+        className={`h-[420px] rounded-md overflow-hidden border border-line relative ${tile.filterClass || ''}`}
       >
         {geoLoading && (
           <div className="absolute inset-0 z-[500] bg-surface/60 backdrop-blur-[1px] flex items-center justify-center text-xs font-semibold text-ink">

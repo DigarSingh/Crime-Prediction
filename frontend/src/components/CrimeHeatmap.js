@@ -231,7 +231,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
   const mapBox = (
     <div
       ref={mapWrapRef}
-      className={`w-full h-full relative ${tile.useDarkFilter ? 'osm-dark-filter' : ''}`}
+      className={`w-full h-full relative ${tile.filterClass || ''}`}
     >
       <MapContainer
         center={view.center}

@@ -73,6 +73,7 @@ export default function PredictionForm() {
   const [error, setError] = useState(null);
 
   const [savedLocations, setSavedLocations] = useState([]);
+  const [customSaveLabel, setCustomSaveLabel] = useState('');
   const [history, setHistory] = useState([]);
 
   // Safe route state
@@ -239,11 +240,13 @@ export default function PredictionForm() {
     const lat = parseFloat(latStr);
     const lon = parseFloat(lonStr);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-    const label = resolved?.locality && resolved.locality !== 'Unknown'
+    const autoLabel = resolved?.locality && resolved.locality !== 'Unknown'
       ? `${resolved.locality}, ${resolved.city}`
       : `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+    const label = customSaveLabel.trim().slice(0, 120) || autoLabel;
     try {
       await api.post('/api/saved-locations', { label, latitude: lat, longitude: lon, city: resolved?.city });
+      setCustomSaveLabel('');
       notify(`Saved "${label}"`, 'success');
       loadPersistence();
     } catch (err) {
@@ -299,18 +302,6 @@ export default function PredictionForm() {
       <PageHeader
         title={t.predTitle}
         description={t.predDesc}
-        actions={
-          <>
-            <Button variant="secondary" size="sm" onClick={saveFavorite}>
-              <BookmarkPlus className="w-3.5 h-3.5" />
-              {t.saveLocation}
-            </Button>
-            <Button variant="secondary" size="sm" onClick={detectGps}>
-              <Crosshair className="w-3.5 h-3.5" />
-              {t.useGps}
-            </Button>
-          </>
-        }
       />
 
       {/* Search + Preset + Saved Favorites */}
@@ -406,30 +397,59 @@ export default function PredictionForm() {
         <div className="xl:col-span-5 space-y-5">
           <Card padding="p-5" className="space-y-4">
             <h2 className="text-sm font-bold text-ink">Parameters</h2>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="pred-lat" className="block text-xs font-semibold text-ink-secondary mb-1">Latitude</label>
-                <input
-                  id="pred-lat"
-                  type="number"
-                  step="0.000001"
-                  value={latStr}
-                  onChange={(e) => setLatStr(e.target.value)}
-                  required
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-md border border-line-strong bg-canvas text-ink"
-                />
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-ink-secondary">Location</span>
+                <Button variant="secondary" size="sm" onClick={detectGps}>
+                  <Crosshair className="w-3.5 h-3.5" />
+                  {t.useGps}
+                </Button>
               </div>
-              <div>
-                <label htmlFor="pred-lon" className="block text-xs font-semibold text-ink-secondary mb-1">Longitude</label>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="pred-lat" className="block text-xs font-semibold text-ink-secondary mb-1">Latitude</label>
+                  <input
+                    id="pred-lat"
+                    type="number"
+                    step="0.000001"
+                    value={latStr}
+                    onChange={(e) => setLatStr(e.target.value)}
+                    required
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-md border border-line-strong bg-canvas text-ink"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pred-lon" className="block text-xs font-semibold text-ink-secondary mb-1">Longitude</label>
+                  <input
+                    id="pred-lon"
+                    type="number"
+                    step="0.000001"
+                    value={lonStr}
+                    onChange={(e) => setLonStr(e.target.value)}
+                    required
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-md border border-line-strong bg-canvas text-ink"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
                 <input
-                  id="pred-lon"
-                  type="number"
-                  step="0.000001"
-                  value={lonStr}
-                  onChange={(e) => setLonStr(e.target.value)}
-                  required
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-md border border-line-strong bg-canvas text-ink"
+                  id="save-loc-label"
+                  type="text"
+                  maxLength={120}
+                  value={customSaveLabel}
+                  onChange={(e) => setCustomSaveLabel(e.target.value)}
+                  placeholder={
+                    resolved?.locality && resolved.locality !== 'Unknown'
+                      ? `Label (default: ${resolved.locality})`
+                      : 'Custom label (e.g., Home, Work)'
+                  }
+                  aria-label="Custom label for saved location"
+                  className="flex-1 px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink placeholder:text-ink-muted"
                 />
+                <Button variant="secondary" size="sm" onClick={saveFavorite}>
+                  <BookmarkPlus className="w-3.5 h-3.5" />
+                  {t.saveLocation}
+                </Button>
               </div>
             </div>
 
@@ -549,7 +569,7 @@ export default function PredictionForm() {
             </div>
             <div
               ref={mapWrapRef}
-              className={`h-[420px] rounded-md overflow-hidden border border-line relative ${tile.useDarkFilter ? 'osm-dark-filter' : ''}`}
+              className={`h-[420px] rounded-md overflow-hidden border border-line relative ${tile.filterClass || ''}`}
             >
               <MapContainer center={mapView.center} zoom={mapView.zoom} zoomControl={false} style={{ height: '100%', width: '100%' }}>
                 <TileLayer key={basemap} url={tile.url} attribution={tile.attribution} />

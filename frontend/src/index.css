@@ -190,8 +190,13 @@
   font-size: 10px !important;
 }
 
-[data-theme='dark'] .osm-dark-filter .leaflet-tile-pane {
+[data-theme='dark'] .osm-dark-filter .leaflet-tile-pane,
+.osm-dark-filter .leaflet-tile-pane {
   filter: invert(0.92) hue-rotate(185deg) brightness(0.86) contrast(0.92) saturate(0.6);
+}
+
+.osm-light-filter .leaflet-tile-pane {
+  filter: grayscale(0.45) brightness(1.06) contrast(0.9) saturate(0.55);
 }
 
 [data-theme='dark'] .leaflet-control-attribution {
