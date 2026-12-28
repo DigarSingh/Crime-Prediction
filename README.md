@@ -1,6 +1,14 @@
-# CrimeSafe AI v3.0 — Public Safety Intelligence & Emergency Response
+# CrimeSafe AI v3.1 — Public Safety Intelligence & Emergency Response
 
-Transparent, privacy-first public-safety analytics, multi-scale BallTree geospatial risk estimation, deterministic safe-corridor routing, and emergency precinct lookup for Indian cities.
+[![CI](https://github.com/DigarSingh/Crime-Prediction/actions/workflows/ci.yml/badge.svg)](https://github.com/DigarSingh/Crime-Prediction/actions/workflows/ci.yml)
+[![Live Frontend](https://img.shields.io/badge/Live%20App-Vercel-175c76?logo=vercel&logoColor=white)](https://crime-prediction-india.vercel.app)
+[![Backend API](https://img.shields.io/badge/API-Render-186954?logo=render&logoColor=white)](https://crimesafe-backend.onrender.com/api/health)
+[![Model Release](https://img.shields.io/badge/Model-v3.1.0-11222b?logo=github&logoColor=white)](https://github.com/DigarSingh/Crime-Prediction/releases/tag/v3.1.0)
+[![npm prod audit](https://img.shields.io/badge/npm%20prod%20audit-0%20vulns-186954)](https://github.com/DigarSingh/Crime-Prediction)
+
+**Live Demo:** https://crime-prediction-india.vercel.app · **API Health:** https://crimesafe-backend.onrender.com/api/health · **Ensemble Report:** https://crimesafe-backend.onrender.com/api/ncrb/ensemble-report
+
+Transparent, privacy-first public-safety analytics, multi-scale BallTree geospatial risk estimation, official NCRB hybrid ensemble forecasting, deterministic safe-corridor routing, and bilingual emergency precinct lookup for Indian cities.
 
 ---
 
@@ -8,7 +16,7 @@ Transparent, privacy-first public-safety analytics, multi-scale BallTree geospat
 
 ```mermaid
 flowchart LR
-    UI["React 18 + Tailwind SPA\n(Light / Night Watch themes)"] -->|Axios JSON + HttpOnly Session| API["Flask 3.1 App Factory\n(7 Blueprints + Rate Limiter)"]
+    UI["React 18 + Vite 6 + Tailwind SPA\n(Light / Night Watch · EN/HI · PWA)"] -->|Axios JSON + HttpOnly Session| API["Flask 3.1 App Factory\n(8 Blueprints + Rate Limiter)"]
     API --> DB[("SQLAlchemy 2.0\nSQLite local / PostgreSQL prod")]
     API --> GEO["BallTree Geospatial Engine\n(500m / 1km / 3km / 5km + Nominatim cache)"]
     API --> ML["Leak-Free ML Service\n(Calibrated LogReg + Ridge Volume)"]
@@ -18,12 +26,12 @@ flowchart LR
     NCRB --> NCRBDATA[("ncrb_district_2017_2022.csv\n4,408 rows · 36 states · 799 districts")]
 ```
 
-### Key Highlights (v3.0 Audit, Official NCRB Data & Hybrid Ensemble)
+### Key Highlights (v3.1 Audit, Official NCRB Data & Hybrid Ensemble)
 - **Modular Flask 3.1 Backend (`backend/app_pkg/`)**: 8 Blueprints (`health`, `prediction`, `spatial`, `emergency`, `analytics`, `preferences`, `admin`, `ncrb`), SQLAlchemy 2.0 persistence (reports, SOS logs, prediction history, saved locations, uploads, admin users/sessions, audit logs, police station directory), security headers, sliding-window rate limiting, restricted CORS, and non-blocking background scheduler.
 - **Zero Hardcoded Secrets & Real Auth**: Removed the `X-Admin-Key` header-omission bypass and client-side hardcoded passwords (`crimesafe-admin-secret-2026`, `admin123`). Admin Console uses scrypt-hashed server credentials + SHA-256-hashed opaque DB session tokens in HttpOnly cookies.
-- **Official NCRB ETL & Hybrid Ensemble Learning**: Cleaned official NCRB district archives (`2017–2022`, 25 categories, 4,408 merged district-year rows across 36 states/UTs + `2001–2014` IPC historical panel of 10,186 rows, skipping duplicate `archive (4)`). Replaced random K-fold panel leakage with **Expanding-Window Temporal CV** (`[2018]→2019`, `[2018–19]→2020`, `[2018–20]→2021`), benchmarked 8 regressors + 6 classifiers across Equal Mean, OOF-Weighted SLSQP, Stacking Meta-Learner, and Temporal 2021 Blending, and deployed the auto-selected unified bundle (`models/ncrb_hybrid_ensemble.pkl`, `18.43 MB`) with live scenario inference (`POST /api/ncrb/predict`).
+- **Official NCRB ETL & Hybrid Ensemble Learning**: Cleaned official NCRB district archives (`2017–2022`, 25 categories, 4,408 merged district-year rows across 36 states/UTs + `2001–2014` IPC historical panel of 10,186 rows, skipping duplicate `archive (4)`). Replaced random K-fold panel leakage with **Expanding-Window Temporal CV** (`[2018]→2019`, `[2018–19]→2020`, `[2018–20]→2021`), benchmarked 8 regressors + 6 classifiers across Equal Mean, OOF-Weighted SLSQP, Stacking Meta-Learner, and Temporal 2021 Blending, and deployed the auto-selected unified bundle (`models/ncrb_hybrid_ensemble.pkl`, `29.1 MB`, SHA-256 verified) with live scenario inference (`POST /api/ncrb/predict`).
 - **Rebuilt Legacy Dataset & Honest ML Benchmarks**: Fixed the `MM-DD-YYYY` date-parsing bug that corrupted **24,320 / 40,160 rows (60.6%)** into `2022-01-01`; removed Dehradun's biased 9-crime sample; eliminated future BallTree leakage; removed all hardcoded fake analytics (`99.02%` accuracy, fake hourly curve, `random.uniform` route scores); benchmarked 6 classifiers + 4 daily-volume regressors against Dummy baselines.
-- **Civic Gazette Operations Atlas UI (Vite + PWA + Bilingual Emergency):** Migrated from deprecated Create React App (`react-scripts@5.0.1`) to **Vite 6 + Vitest 3 + Playwright** (`1,322` dead packages removed; production `npm audit --omit=dev` dropped from `76` → `6` with `0` critical advisories; main entry chunk shrunk from `78.83 kB` → `26.88 kB` gzipped). Includes deep pine-slate navigation rail, Daylight & Night Watch themes, `Public Sans` + `JetBrains Mono`, offline 36-state/UT **India Choropleth Risk Map**, **side-by-side district comparison (up to 3)**, `/ncrb` live hybrid ensemble what-if simulator, **English / Hindi (`EN | हिं`) emergency toggle**, and offline shell service worker (`sw.js`).
+- **Civic Gazette Operations Atlas UI (Vite + PWA + Bilingual Emergency):** Migrated from deprecated Create React App (`react-scripts@5.0.1`) to **Vite 6 + Vitest 3 + Playwright** (`1,322` dead packages removed; production `npm audit --omit=dev` dropped from `76` → **`0`** after upgrading to `react-router-dom` v7; main entry chunk shrunk from `78.83 kB` → `26.88 kB` gzipped). Includes deep pine-slate navigation rail, Daylight & Night Watch themes, `Public Sans` + `JetBrains Mono`, offline 36-state/UT **India Choropleth Risk Map**, **side-by-side district comparison (up to 3)**, `/ncrb` live hybrid ensemble what-if simulator, **English / Hindi (`EN | हिं`) emergency toggle**, and offline shell service worker (`sw.js`).
 
 ---
 
@@ -140,6 +148,10 @@ docker compose up --build -d
   - `ENSEMBLE_MODEL_URL=https://.../ncrb_hybrid_ensemble.pkl`
   - `ENSEMBLE_MODEL_SHA256=f007e7b7f34151b9eceb07f5a958cbd968b325ae35fc19bb5b48fa6bd3c60a8a`
   - Startup downloads over HTTPS with a 100 MB cap and verifies SHA-256 before unpickling (CSV analytics stay online even if omitted).
+
+### Permanent Database & Uptime Monitoring
+- **Database persistence (avoid Render 30-day free Postgres expiry):** Create a permanent free PostgreSQL database on [Neon](https://neon.tech) or [Supabase](https://supabase.com), copy its `postgres://...` connection string, and update `DATABASE_URL` in Render → `crimesafe-backend` → **Environment** (`app_pkg/db.py` normalizes `postgres://` and `postgresql://` to `postgresql+psycopg2://` automatically). Alternatively, upgrade `crimesafe-db` on Render before day 30.
+- **Free uptime alerts:** Add an HTTP/Keyword monitor in [UptimeRobot](https://uptimerobot.com) or [Better Stack](https://betterstack.com/uptime) targeting `https://crimesafe-backend.onrender.com/api/health` (interval `5 min`, expected status `200`, keyword `"healthy"`).
 
 ---
 
