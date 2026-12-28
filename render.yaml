@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: crimesafe-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    plan: starter
+    envVars:
+      - key: FLASK_ENV
+        value: production
+      - key: FLASK_DEBUG
+        value: "False"
+      - key: COOKIE_SECURE
+        value: "True"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: crimesafe-db
+          property: connectionString
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: OPENWEATHER_API_KEY
+        sync: false
+      - key: NEWSAPI_KEY
+        sync: false
+
+databases:
+  - name: crimesafe-db
+    databaseName: crimesafe
+    user: crimesafe
+    plan: free

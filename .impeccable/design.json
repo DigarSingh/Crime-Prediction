@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-28T19:15:00+05:30",
+  "title": "Design System: CrimeSafe AI",
+  "extensions": {
+    "colorMeta": {
+      "rail-pine": { "role": "neutral", "displayName": "Deep Pine Rail", "canonical": "#11222b", "tonalRamp": ["#090f14", "#11222b", "#19313d", "#244352", "#3b5f70", "#5f8293", "#97b2bf", "#d8e4e8"] },
+      "canvas-limestone": { "role": "neutral", "displayName": "Limestone Canvas", "canonical": "#f3f5f4", "tonalRamp": ["#122027", "#2b3d46", "#4f636e", "#768993", "#a3b3ba", "#cbd4d8", "#e6ebe9", "#f3f5f4"] },
+      "accent-marine": { "role": "primary", "displayName": "Marine Teal", "canonical": "#175c76", "tonalRamp": ["#0b2d3a", "#11475c", "#175c76", "#1e7596", "#3b92b2", "#68b0cb", "#a7d3e4", "#e3f0f4"] },
+      "risk-high": { "role": "semantic", "displayName": "Vermilion Risk", "canonical": "#be3422", "tonalRamp": ["#4a120b", "#7a1f13", "#9f291a", "#be3422", "#d85644", "#ea8374", "#f5bbb3", "#fbeae7"] },
+      "risk-medium": { "role": "semantic", "displayName": "Ochre Moderate", "canonical": "#9c5f0c", "tonalRamp": ["#3d2304", "#663b07", "#844e0a", "#9c5f0c", "#c47f22", "#dca352", "#efd09e", "#fcf3e3"] },
+      "risk-low": { "role": "semantic", "displayName": "Pine Verified", "canonical": "#186954", "tonalRamp": ["#082921", "#0f4235", "#145746", "#186954", "#278b72", "#51ad96", "#99d4c4", "#e4f3ee"] }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Page Headline", "purpose": "Single top-level route title inside PageHeader." },
+      "title": { "displayName": "Section Title", "purpose": "Card and panel headings." },
+      "body": { "displayName": "Body Copy", "purpose": "Readable prose constrained to 65-75ch." },
+      "label": { "displayName": "UI Label", "purpose": "Table headers, form labels, badges, KPI captions." },
+      "mono": { "displayName": "Data & Coordinates", "purpose": "Tabular coordinates, metrics, IDs, and phone numbers." }
+    },
+    "shadows": [
+      { "name": "plane", "value": "0 1px 2px rgba(17, 34, 43, 0.05)", "purpose": "Resting border-backed card elevation." },
+      { "name": "raised", "value": "0 6px 18px rgba(17, 34, 43, 0.08), 0 1px 3px rgba(17, 34, 43, 0.05)", "purpose": "Popovers, drawers, Leaflet popups, and toasts." }
+    ],
+    "motion": [
+      { "name": "transition-fast", "value": "150ms cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Hover, focus, and state transitions; disabled under prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main workflow action such as Run Risk Check or Compute Estimate.",
+      "html": "<button class=\"ds-btn-primary\">Run Risk Check</button>",
+      "css": ".ds-btn-primary { background: #175c76; color: #ffffff; font-family: 'Public Sans', sans-serif; font-size: 14px; font-weight: 600; padding: 8px 16px; border: 1px solid transparent; border-radius: 6px; cursor: pointer; transition: background 150ms ease; } .ds-btn-primary:hover { background: #11475c; } .ds-btn-primary:focus-visible { outline: 2px solid #175c76; outline-offset: 2px; }"
+    },
+    {
+      "name": "Emergency Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Reserved solely for Emergency 112 and SOS activation actions.",
+      "html": "<button class=\"ds-btn-danger\">Emergency 112</button>",
+      "css": ".ds-btn-danger { background: #be3422; color: #ffffff; font-family: 'Public Sans', sans-serif; font-size: 14px; font-weight: 700; padding: 8px 16px; border: 1px solid transparent; border-radius: 6px; cursor: pointer; transition: opacity 150ms ease; } .ds-btn-danger:hover { opacity: 0.92; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Supporting toolbar and export controls.",
+      "html": "<button class=\"ds-btn-secondary\">Refresh</button>",
+      "css": ".ds-btn-secondary { background: #ffffff; color: #122027; font-family: 'Public Sans', sans-serif; font-size: 13px; font-weight: 600; padding: 6px 12px; border: 1px solid #aebbc1; border-radius: 6px; cursor: pointer; } .ds-btn-secondary:hover { background: #e9eeec; }"
+    },
+    {
+      "name": "Risk Status Badge",
+      "kind": "chip",
+      "refersTo": "badge-pill",
+      "description": "Compact state pill communicating data coverage or risk tier.",
+      "html": "<span class=\"ds-badge-low\">HIGH Coverage</span>",
+      "css": ".ds-badge-low { display: inline-flex; align-items: center; padding: 2px 10px; font-family: 'Public Sans', sans-serif; font-size: 12px; font-weight: 600; border-radius: 9999px; background: #e4f3ee; color: #186954; border: 1px solid rgba(24,105,84,0.3); }"
+    },
+    {
+      "name": "Operations Surface Card",
+      "kind": "card",
+      "refersTo": "card-plane",
+      "description": "Primary flat container plane sitting over limestone ground.",
+      "html": "<div class=\"ds-card\"><h4>Geodesic Multi-Scale Radius Matrix</h4><p>40,980 indexed incident records across 30 Indian cities.</p></div>",
+      "css": ".ds-card { background: #ffffff; color: #122027; border: 1px solid #d5dde0; border-radius: 8px; padding: 20px; box-shadow: 0 1px 2px rgba(17,34,43,0.05); font-family: 'Public Sans', sans-serif; } .ds-card h4 { margin: 0 0 6px; font-size: 14px; font-weight: 700; } .ds-card p { margin: 0; font-size: 13px; color: #3f525c; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Civic Gazette Operations Atlas",
+    "overview": "CrimeSafe AI is designed as a crisp, authoritative public-safety operations sheet built for dual audiences: citizens seeking calm, legible guidance and emergency contacts under stress, and analysts inspecting real historical incident datasets and leak-free ML benchmarks. It deliberately refuses dark-neon cyber-dashboard clichés, glowing edges, purple gradient cards, and emoji icons.",
+    "keyCharacteristics": [
+      "Fixed 240px desktop navigation rail (#11222b) with persistent Emergency 112 anchor and live API status dot.",
+      "Restrained semantic color palette where vermilion (#be3422), ochre (#9c5f0c), and pine-green (#186954) carry state and risk meaning exclusively.",
+      "Tabular numeric alignment (tabular-nums lining-nums) and JetBrains Mono reserved strictly for coordinates, counts, codes, and telephone numbers.",
+      "Single-stroke Lucide icons (strokeWidth 1.75) replacing Unicode emojis across every navigation item, control, and status notice."
+    ],
+    "rules": [
+      { "name": "The Semantic Ink Rule", "body": "High-saturation vermilion, ochre, and pine tones appear only where they communicate genuine risk level, operational health, or emergency dispatch priority — never as decorative card stripes.", "section": "colors" }
+    ],
+    "dos": [
+      "Do use tabular-nums and JetBrains Mono for coordinates, counts, metrics, and hotline digits.",
+      "Do show real uncertainty intervals, baseline comparisons, and Insufficient Data states honestly.",
+      "Do maintain WCAG 2.1 AA contrast (>= 4.5:1) in both Daylight and Night Watch themes.",
+      "Do honor prefers-reduced-motion and provide keyboard focus outlines and skip-to-content navigation."
+    ],
+    "donts": [
+      "Don't add kicker/eyebrow labels above headings or gradient text.",
+      "Don't use one-sided colored border bars (border-l-4) on rounded boxes or nest cards unnecessarily.",
+      "Don't substitute Unicode emojis for Lucide single-stroke icons.",
+      "Don't hardcode fake metrics, credentials, or fallback percentages in client code."
+    ]
+  }
+}

@@ -1,254 +1,401 @@
-import React, { useState } from 'react';
-import axios from 'axios';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Download,
+  Lock,
+  LogOut,
+  RefreshCw,
+  ShieldCheck,
+  Upload,
+  XCircle,
+} from 'lucide-react';
+import { api, extractErrorMessage } from '../api/client';
+import { useToast } from '../context/ToastContext';
+import { downloadBlob } from '../utils/export';
+import { formatNumber, formatTimestamp } from '../utils/format';
+import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton, StatCell } from './ui';
 
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+export default function AdminPanel() {
+  const { notify } = useToast();
+  const [authState, setAuthState] = useState({ loading: true, configured: true, authenticated: false, user: null });
+  const [username, setUsername] = useState('admin');
+  const [password, setPassword] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginError, setLoginError] = useState(null);
 
-const AdminPanel = () => {
+  const [overview, setOverview] = useState(null);
+  const [modelInfo, setModelInfo] = useState(null);
+  const [health, setHealth] = useState(null);
+  const [dataLoading, setDataLoading] = useState(false);
+
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState(null);
-  const [error, setError] = useState(null);
+  const [uploadError, setUploadError] = useState(null);
 
-  const handleFileChange = (e) => {
-    const selectedFile = e.target.files[0];
-    if (selectedFile && selectedFile.type === 'text/csv') {
-      setFile(selectedFile);
-      setError(null);
-    } else {
-      setError('Please select a valid CSV file');
-      setFile(null);
+  const checkSession = useCallback(async () => {
+    try {
+      const res = await api.get('/api/auth/status');
+      setAuthState({
+        loading: false,
+        configured: Boolean(res.data?.configured),
+        authenticated: Boolean(res.data?.authenticated),
+        user: res.data?.user || null,
+      });
+    } catch {
+      setAuthState({ loading: false, configured: false, authenticated: false, user: null });
+    }
+  }, []);
+
+  const loadOverview = useCallback(async () => {
+    setDataLoading(true);
+    try {
+      const [ov, mi, hl] = await Promise.all([
+        api.get('/api/admin/overview'),
+        api.get('/api/model-info'),
+        api.get('/api/health'),
+      ]);
+      setOverview(ov.data || null);
+      setModelInfo(mi.data || null);
+      setHealth(hl.data || null);
+    } catch (err) {
+      if (err?.response?.status === 401) {
+        setAuthState((prev) => ({ ...prev, authenticated: false, user: null }));
+      } else {
+        notify(extractErrorMessage(err), 'error');
+      }
+    } finally {
+      setDataLoading(false);
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    checkSession();
+  }, [checkSession]);
+
+  useEffect(() => {
+    if (authState.authenticated) loadOverview();
+  }, [authState.authenticated, loadOverview]);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLoginLoading(true);
+    setLoginError(null);
+    try {
+      const res = await api.post('/api/auth/login', { username, password });
+      setPassword('');
+      setAuthState({ loading: false, configured: true, authenticated: true, user: res.data?.user || { username } });
+      notify('Signed in to Admin Console.', 'success');
+    } catch (err) {
+      setLoginError(extractErrorMessage(err, 'Invalid credentials.'));
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await api.post('/api/auth/logout');
+    } finally {
+      setAuthState((prev) => ({ ...prev, authenticated: false, user: null }));
+      setOverview(null);
+      notify('Signed out.', 'info');
+    }
+  };
+
+  const moderateReport = async (id, status) => {
+    try {
+      await api.patch(`/api/admin/reports/${id}`, { status });
+      notify(`Report #${id} marked ${status}.`, 'success');
+      loadOverview();
+    } catch (err) {
+      notify(extractErrorMessage(err), 'error');
+    }
+  };
+
+  const updateSos = async (id, status) => {
+    try {
+      await api.patch(`/api/admin/sos/${id}`, { status });
+      notify(`SOS #${id} marked ${status}.`, 'success');
+      loadOverview();
+    } catch (err) {
+      notify(extractErrorMessage(err), 'error');
     }
   };
 
   const handleUpload = async () => {
-    if (!file) {
-      setError('Please select a file first');
-      return;
-    }
-
+    if (!file) return;
     setUploading(true);
-    setError(null);
-
-    const formData = new FormData();
-    formData.append('file', file);
-
+    setUploadError(null);
+    setUploadResult(null);
+    const fd = new FormData();
+    fd.append('file', file);
     try {
-      const response = await axios.post(`${API_URL}/upload`, formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
+      const res = await api.post('/upload', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
-
-      if (response.data.success) {
-        setUploadResult(response.data);
-        setFile(null);
-      } else {
-        setError(response.data.error || 'Upload failed');
-      }
+      setUploadResult(res.data);
+      setFile(null);
+      notify('Dataset uploaded and validated.', 'success');
+      loadOverview();
     } catch (err) {
-      setError('Failed to upload dataset. Please check the backend is running.');
-      console.error('Upload error:', err);
+      setUploadError(extractErrorMessage(err));
     } finally {
       setUploading(false);
     }
   };
 
-  const downloadSampleData = () => {
-    // Create sample CSV data
-    const sampleData = `Date,Primary Type,Latitude,Longitude
-2023-01-01 10:30:00,THEFT,41.8781,-87.6298
-2023-01-01 14:45:00,BATTERY,41.8850,-87.6200
-2023-01-01 20:15:00,ASSAULT,41.8900,-87.6150
-2023-01-02 02:30:00,ROBBERY,41.8750,-87.6350
-2023-01-02 09:00:00,BURGLARY,41.8800,-87.6250
-2023-01-02 16:30:00,THEFT,41.8820,-87.6280
-2023-01-02 22:00:00,BATTERY,41.8870,-87.6220
-2023-01-03 11:15:00,CRIMINAL DAMAGE,41.8790,-87.6310
-2023-01-03 17:45:00,MOTOR VEHICLE THEFT,41.8840,-87.6240
-2023-01-03 23:30:00,ASSAULT,41.8810,-87.6270`;
-
-    const blob = new Blob([sampleData], { type: 'text/csv' });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'sample_crime_data.csv';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.URL.revokeObjectURL(url);
+  const downloadTemplate = () => {
+    const csv = 'Date of Occurrence,City,Crime Description,Case Closed\n01-15-2025 14:30,Delhi,THEFT,No\n01-16-2025 22:10,Mumbai,ASSAULT,Yes\n';
+    downloadBlob(new Blob([csv], { type: 'text/csv' }), 'crimesafe_upload_template.csv');
   };
 
-  return (
-    <div className="max-w-4xl mx-auto animate-fadeIn">
-      <div className="bg-white rounded-lg shadow-lg p-8">
-        <h1 className="text-3xl font-bold mb-6 text-gray-800">Admin Panel</h1>
-        <p className="text-gray-600 mb-8">
-          Upload crime datasets and manage the prediction system
-        </p>
+  if (authState.loading) {
+    return <Skeleton className="h-80 w-full max-w-md mx-auto my-8" />;
+  }
 
-        {/* Dataset Upload Section */}
-        <div className="mb-8 p-6 bg-gray-50 rounded-lg">
-          <h2 className="text-xl font-bold mb-4 text-gray-800">Upload Crime Dataset</h2>
-          <p className="text-sm text-gray-600 mb-4">
-            Upload a CSV file containing crime data. Required columns: Date, Primary Type, Latitude, Longitude
-          </p>
-
-          <div className="mb-4">
-            <button
-              onClick={downloadSampleData}
-              className="text-primary hover:text-blue-800 text-sm font-semibold"
-            >
-              📥 Download Sample CSV Template
-            </button>
+  if (!authState.authenticated) {
+    return (
+      <div className="max-w-md mx-auto py-8 space-y-6">
+        <PageHeader
+          title="Admin Sign In"
+          description="Server-verified HttpOnly session required for dataset ingestion, report moderation, SOS tracking, and audit logs."
+        />
+        <Card padding="p-6" className="space-y-4">
+          <div className="flex items-center gap-2.5 text-sm font-bold text-ink">
+            <Lock className="w-4 h-4 text-accent" /> Restricted Operations Console
           </div>
 
-          <div className="mb-4">
-            <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-white hover:bg-gray-50 transition-colors">
-              <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                <svg
-                  className="w-10 h-10 mb-3 text-gray-400"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                  />
-                </svg>
-                <p className="mb-2 text-sm text-gray-500">
-                  <span className="font-semibold">Click to upload</span> or drag and drop
-                </p>
-                <p className="text-xs text-gray-500">CSV files only</p>
-              </div>
+          {!authState.configured && (
+            <div className="p-3 rounded-md bg-risk-med-soft border border-risk-med/35 text-xs text-ink-secondary leading-relaxed">
+              <strong className="text-ink">Admin auth is locked:</strong> No <code className="font-mono">ADMIN_PASSWORD</code> or <code className="font-mono">ADMIN_PASSWORD_HASH</code> is set in <code className="font-mono">backend/.env</code>. Set one on the server and restart to unlock login. No hardcoded default password exists in this build.
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} className="space-y-3">
+            <div>
+              <label htmlFor="admin-user" className="block text-xs font-semibold text-ink-secondary mb-1">Username</label>
               <input
-                type="file"
-                className="hidden"
-                accept=".csv"
-                onChange={handleFileChange}
+                id="admin-user"
+                type="text"
+                autoComplete="username"
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="w-full px-3 py-2 text-sm rounded-md border border-line-strong bg-canvas text-ink"
               />
-            </label>
+            </div>
+            <div>
+              <label htmlFor="admin-pass" className="block text-xs font-semibold text-ink-secondary mb-1">Password</label>
+              <input
+                id="admin-pass"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-3 py-2 text-sm rounded-md border border-line-strong bg-canvas text-ink"
+              />
+            </div>
+            {loginError && <ErrorState title="Sign in failed" message={loginError} />}
+            <Button type="submit" className="w-full" disabled={loginLoading || !authState.configured}>
+              {loginLoading ? 'Verifying...' : 'Sign In'}
+            </Button>
+          </form>
+        </Card>
+      </div>
+    );
+  }
+
+  const counts = overview?.counts || {};
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Admin Operations Console"
+        description={`Signed in as ${authState.user?.username || 'admin'} (${authState.user?.role || 'admin'}). Manage reports, SOS events, dataset uploads, and audit trails.`}
+        actions={
+          <>
+            <Button variant="secondary" size="sm" onClick={loadOverview} disabled={dataLoading}>
+              <RefreshCw className={`w-3.5 h-3.5 ${dataLoading ? 'animate-spin' : ''}`} /> Refresh
+            </Button>
+            <Button variant="secondary" size="sm" onClick={handleLogout}>
+              <LogOut className="w-3.5 h-3.5" /> Sign Out
+            </Button>
+          </>
+        }
+      />
+
+      <div className="border border-line rounded-lg overflow-hidden shadow-plane bg-line grid grid-cols-2 lg:grid-cols-4 gap-px">
+        <StatCell label="API Health" value={health?.status === 'healthy' ? 'Healthy' : '—'} tone="low" detail={`v${health?.version || '3.0'} · ${formatNumber(health?.indexed_records)} rows`} />
+        <StatCell label="Pending Reports" value={formatNumber(counts.pending_reports ?? 0)} tone="med" detail={`${counts.total_reports ?? 0} total reports`} />
+        <StatCell label="Active SOS Alerts" value={formatNumber(counts.active_sos ?? 0)} tone={counts.active_sos > 0 ? 'high' : 'default'} detail="From /api/sos" />
+        <StatCell label="Risk Lookups Logged" value={formatNumber(counts.total_predictions ?? 0)} detail={`${counts.uploads ?? 0} CSV uploads`} />
+      </div>
+
+      {/* CSV Uploader */}
+      <Card padding="p-5" className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-ink">Dataset Upload &amp; Validation (.csv)</h2>
+            <p className="text-xs text-ink-secondary">Enforces UTF-8 CSV parsing, 10 MB cap, safe path containment, and audit logging.</p>
           </div>
-
-          {file && (
-            <div className="mb-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
-              <p className="text-sm text-gray-700">
-                <strong>Selected file:</strong> {file.name} ({(file.size / 1024).toFixed(2)} KB)
-              </p>
-            </div>
-          )}
-
-          {error && (
-            <div className="mb-4 bg-red-50 border-l-4 border-red-400 p-4">
-              <p className="text-sm text-red-700">{error}</p>
-            </div>
-          )}
-
-          <button
-            onClick={handleUpload}
-            disabled={!file || uploading}
-            className="w-full bg-primary text-white py-3 px-6 rounded-lg font-semibold hover:bg-blue-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
-          >
-            {uploading ? (
-              <span className="flex items-center justify-center">
-                <div className="spinner mr-2"></div>
-                Uploading...
-              </span>
-            ) : (
-              '📤 Upload Dataset'
-            )}
-          </button>
+          <Button variant="secondary" size="sm" onClick={downloadTemplate}>
+            <Download className="w-3.5 h-3.5" /> Template CSV
+          </Button>
         </div>
 
-        {/* Upload Result */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <input
+            type="file"
+            accept=".csv"
+            aria-label="Choose CSV dataset file"
+            onChange={(e) => {
+              const f = e.target.files?.[0] || null;
+              if (f && !f.name.toLowerCase().endsWith('.csv')) {
+                setUploadError('Only .csv files are permitted.');
+                setFile(null);
+              } else {
+                setUploadError(null);
+                setFile(f);
+              }
+            }}
+            className="flex-1 text-xs text-ink file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-line-strong file:bg-canvas file:text-xs file:font-semibold file:text-ink"
+          />
+          <Button onClick={handleUpload} disabled={!file || uploading}>
+            <Upload className="w-3.5 h-3.5" />
+            {uploading ? 'Validating...' : 'Upload CSV'}
+          </Button>
+        </div>
+
+        {uploadError && <ErrorState title="Upload rejected" message={uploadError} />}
         {uploadResult && (
-          <div className="mb-8 p-6 bg-green-50 rounded-lg border border-green-200 animate-fadeIn">
-            <h3 className="text-lg font-bold text-green-800 mb-3">
-              ✅ Upload Successful!
-            </h3>
-            <div className="text-sm text-gray-700 space-y-2">
-              <p><strong>Rows:</strong> {uploadResult.rows.toLocaleString()}</p>
-              <p><strong>Columns:</strong> {uploadResult.columns.join(', ')}</p>
-            </div>
+          <div className="p-3 rounded-md bg-risk-low-soft border border-risk-low/30 text-xs text-ink">
+            <strong>{uploadResult.message}</strong> · Saved as <code className="font-mono">{uploadResult.filename}</code> · {uploadResult.cities_detected} cities · {uploadResult.columns?.length} columns.
           </div>
         )}
+      </Card>
 
-        {/* Training Instructions */}
-        <div className="p-6 bg-yellow-50 rounded-lg border border-yellow-200">
-          <h2 className="text-xl font-bold mb-4 text-gray-800">Model Training Instructions</h2>
-          <p className="text-sm text-gray-700 mb-4">
-            After uploading the dataset, you need to train the ML model. Follow these steps:
-          </p>
-          <ol className="list-decimal list-inside space-y-2 text-sm text-gray-700">
-            <li>Navigate to the backend directory: <code className="bg-gray-200 px-2 py-1 rounded">cd backend</code></li>
-            <li>Install dependencies: <code className="bg-gray-200 px-2 py-1 rounded">pip install -r requirements.txt</code></li>
-            <li>Run the training script: <code className="bg-gray-200 px-2 py-1 rounded">python train_model.py</code></li>
-            <li>Wait for training to complete (this may take a few minutes)</li>
-            <li>Once trained, restart the Flask server: <code className="bg-gray-200 px-2 py-1 rounded">python app.py</code></li>
-          </ol>
-        </div>
+      {/* Moderation Queue & SOS */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <Card padding="p-5" className="space-y-3">
+          <h2 className="text-sm font-bold text-ink">Community Incident Reports Queue</h2>
+          {(overview?.reports || []).length === 0 ? (
+            <EmptyState title="No reports to review" description="Reports submitted from /emergency appear here." />
+          ) : (
+            <div className="overflow-x-auto border border-line rounded-md max-h-80 overflow-y-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-subtle text-ink-secondary sticky top-0 border-b border-line">
+                  <tr>
+                    <th className="py-2 px-2.5">Report</th>
+                    <th className="py-2 px-2.5">Status</th>
+                    <th className="py-2 px-2.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {overview.reports.map((r) => (
+                    <tr key={r.id}>
+                      <td className="py-2 px-2.5">
+                        <p className="font-semibold text-ink">#{r.id} {r.incident_type} · {r.severity}</p>
+                        <p className="text-[11px] text-ink-muted truncate max-w-[240px]">{r.description || r.city || '—'}</p>
+                      </td>
+                      <td className="py-2 px-2.5">
+                        <Badge tone={r.status === 'VERIFIED' ? 'low' : r.status === 'DISMISSED' ? 'neutral' : 'med'}>{r.status}</Badge>
+                      </td>
+                      <td className="py-2 px-2.5 text-right whitespace-nowrap space-x-1">
+                        <button type="button" onClick={() => moderateReport(r.id, 'VERIFIED')} aria-label={`Verify report ${r.id}`} className="p-1 rounded hover:bg-risk-low-soft text-risk-low">
+                          <CheckCircle2 className="w-4 h-4" />
+                        </button>
+                        <button type="button" onClick={() => moderateReport(r.id, 'DISMISSED')} aria-label={`Dismiss report ${r.id}`} className="p-1 rounded hover:bg-subtle text-ink-muted">
+                          <XCircle className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
 
-        {/* System Status */}
-        <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 bg-white border rounded-lg">
-            <p className="text-sm text-gray-600 mb-1">Backend Status</p>
-            <p className="text-lg font-bold text-green-600">🟢 Running</p>
+        <Card padding="p-5" className="space-y-3">
+          <h2 className="text-sm font-bold text-ink">SOS Alert Tracker</h2>
+          {(overview?.sos_alerts || []).length === 0 ? (
+            <EmptyState title="No SOS events logged" description="SOS beacons activated from /emergency appear here." />
+          ) : (
+            <div className="overflow-x-auto border border-line rounded-md max-h-80 overflow-y-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-subtle text-ink-secondary sticky top-0 border-b border-line">
+                  <tr>
+                    <th className="py-2 px-2.5">Event</th>
+                    <th className="py-2 px-2.5">Status</th>
+                    <th className="py-2 px-2.5 text-right">Update</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {overview.sos_alerts.map((s) => (
+                    <tr key={s.id}>
+                      <td className="py-2 px-2.5">
+                        <p className="font-semibold text-ink">#{s.id} {s.nearest_station_name || 'Unknown Precinct'}</p>
+                        <p className="text-[11px] font-mono text-ink-muted">{s.latitude.toFixed(4)}, {s.longitude.toFixed(4)} · {formatTimestamp(s.timestamp)}</p>
+                      </td>
+                      <td className="py-2 px-2.5">
+                        <Badge tone={s.status === 'ACTIVE' ? 'high' : s.status === 'RESOLVED' ? 'low' : 'med'}>{s.status}</Badge>
+                      </td>
+                      <td className="py-2 px-2.5 text-right whitespace-nowrap space-x-1">
+                        {s.status === 'ACTIVE' && (
+                          <Button variant="secondary" size="sm" onClick={() => updateSos(s.id, 'ACKNOWLEDGED')}>Ack</Button>
+                        )}
+                        {s.status !== 'RESOLVED' && (
+                          <Button variant="primary" size="sm" onClick={() => updateSos(s.id, 'RESOLVED')}>Resolve</Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {/* Audit Log + Model Metadata */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <Card padding="p-5" className="xl:col-span-2 space-y-3">
+          <h2 className="text-sm font-bold text-ink">Security &amp; Operations Audit Log</h2>
+          <div className="overflow-x-auto border border-line rounded-md max-h-64 overflow-y-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-subtle text-ink-secondary sticky top-0 border-b border-line">
+                <tr>
+                  <th className="py-2 px-2.5">Action</th>
+                  <th className="py-2 px-2.5">Actor</th>
+                  <th className="py-2 px-2.5">Details</th>
+                  <th className="py-2 px-2.5 text-right">Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line font-mono tabular-nums">
+                {(overview?.audit_logs || []).map((a) => (
+                  <tr key={a.id}>
+                    <td className="py-1.5 px-2.5 font-semibold text-ink">{a.action}</td>
+                    <td className="py-1.5 px-2.5 text-ink-secondary">{a.actor}</td>
+                    <td className="py-1.5 px-2.5 text-ink-muted truncate max-w-[260px]">{a.details}</td>
+                    <td className="py-1.5 px-2.5 text-right text-ink-muted whitespace-nowrap">{formatTimestamp(a.timestamp)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
+        </Card>
 
-          <div className="p-4 bg-white border rounded-lg">
-            <p className="text-sm text-gray-600 mb-1">Model Status</p>
-            <p className="text-lg font-bold text-blue-600">📊 Ready</p>
+        <Card padding="p-5" className="space-y-2.5 text-xs">
+          <div className="flex items-center gap-2 font-bold text-ink text-sm">
+            <ShieldCheck className="w-4 h-4 text-risk-low" /> Model Governance
           </div>
-
-          <div className="p-4 bg-white border rounded-lg">
-            <p className="text-sm text-gray-600 mb-1">Dataset Status</p>
-            <p className="text-lg font-bold text-yellow-600">
-              {uploadResult ? '✅ Loaded' : '⚠️ Not Loaded'}
-            </p>
-          </div>
-        </div>
-
-        {/* Data Sources */}
-        <div className="mt-8 p-6 bg-blue-50 rounded-lg">
-          <h3 className="text-lg font-bold mb-3 text-gray-800">Recommended Data Sources</h3>
-          <ul className="space-y-2 text-sm text-gray-700">
-            <li>
-              🔗 <a 
-                href="https://data.cityofchicago.org/Public-Safety/Crimes-2001-to-Present/ijzp-q8t2" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-primary hover:underline"
-              >
-                Chicago Crime Data (2001 - Present)
-              </a>
-            </li>
-            <li>
-              🔗 <a 
-                href="https://catalog.data.gov/dataset?tags=crime" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-primary hover:underline"
-              >
-                Data.gov - Crime Datasets
-              </a>
-            </li>
-            <li>
-              🔗 <a 
-                href="https://www.kaggle.com/datasets?search=crime" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-primary hover:underline"
-              >
-                Kaggle - Crime Datasets
-              </a>
-            </li>
-          </ul>
-        </div>
+          <p className="text-ink-secondary"><strong>Active model:</strong> {modelInfo?.model_name || '—'}</p>
+          <p className="text-ink-secondary"><strong>Features:</strong> {modelInfo?.feature_count ?? 0} pre-crime inputs</p>
+          <p className="text-ink-secondary"><strong>Trained:</strong> {formatTimestamp(modelInfo?.training_timestamp)}</p>
+          <p className="text-ink-muted leading-relaxed pt-2 border-t border-line">{modelInfo?.leakage_prevention}</p>
+        </Card>
       </div>
     </div>
   );
-};
-
-export default AdminPanel;
+}

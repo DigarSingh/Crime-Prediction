@@ -1,0 +1,326 @@
+{
+  "schema_version": 2,
+  "selected_model": "Logistic Regression (Scaled)",
+  "model_type": "CalibratedClassifierCV(Logistic Regression (Scaled))",
+  "feature_count": 21,
+  "feature_columns": [
+    "Latitude",
+    "Longitude",
+    "crimes_500m",
+    "crimes_1km",
+    "crimes_3km",
+    "crimes_5km",
+    "density_500m",
+    "density_1km",
+    "density_3km",
+    "density_5km",
+    "hour",
+    "day_of_week",
+    "month",
+    "hour_sin",
+    "hour_cos",
+    "day_sin",
+    "day_cos",
+    "month_sin",
+    "month_cos",
+    "is_weekend",
+    "is_high_risk_time"
+  ],
+  "is_signal_above_chance": false,
+  "uncertainty_note": "Dataset categories and timestamps are statistically uniform; violent-share classifier shows near-baseline discrimination (ROC-AUC ~0.50). Localized risk scores therefore emphasize historical BallTree incident density and proximity, with explicit uncertainty flags.",
+  "temporal_holdout": {
+    "accuracy": 0.5722,
+    "balanced_accuracy": 0.5,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1_score": 0.0,
+    "roc_auc": 0.4939,
+    "pr_auc": 0.4227,
+    "brier_score": 0.2448,
+    "log_loss": 0.6828,
+    "ece": 0.0021,
+    "confusion_matrix": [
+      [
+        2916,
+        0
+      ],
+      [
+        2180,
+        0
+      ]
+    ],
+    "reliability_bins": [
+      {
+        "bin": "0.4-0.5",
+        "count": 5096,
+        "mean_predicted": 0.4298,
+        "observed_rate": 0.4278
+      }
+    ],
+    "at_prior_threshold": {
+      "threshold": 0.4289,
+      "f1_score": 0.5003,
+      "precision": 0.4238,
+      "recall": 0.6106,
+      "balanced_accuracy": 0.4949
+    },
+    "train_samples": 35064,
+    "test_samples": 5096,
+    "train_years": "2020-2023",
+    "test_years": "2024",
+    "positive_rate_test": 0.4278
+  },
+  "spatial_cv": {
+    "mean_roc_auc": 0.497,
+    "std_roc_auc": 0.0065,
+    "mean_pr_auc": 0.4275,
+    "mean_brier_score": 0.245,
+    "mean_f1_score": 0.0,
+    "mean_accuracy": 0.5713,
+    "folds": 5
+  },
+  "classifier_benchmark": [
+    {
+      "model": "Dummy (Prior Baseline)",
+      "threshold": 0.5,
+      "accuracy": 0.5722,
+      "balanced_accuracy": 0.5,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "roc_auc": 0.5,
+      "pr_auc": 0.4278,
+      "brier_score": 0.2448,
+      "log_loss": 0.6827,
+      "confusion_matrix": [
+        [
+          2916,
+          0
+        ],
+        [
+          2180,
+          0
+        ]
+      ],
+      "ece": 0.0011,
+      "prior_threshold": 0.4289,
+      "at_prior_f1": 0.5992,
+      "at_prior_precision": 0.4278,
+      "at_prior_recall": 1.0,
+      "at_prior_balanced_acc": 0.5,
+      "pred_std": 0.0
+    },
+    {
+      "model": "Logistic Regression (Scaled)",
+      "threshold": 0.5,
+      "accuracy": 0.5722,
+      "balanced_accuracy": 0.5,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "roc_auc": 0.4939,
+      "pr_auc": 0.4227,
+      "brier_score": 0.2448,
+      "log_loss": 0.6828,
+      "confusion_matrix": [
+        [
+          2916,
+          0
+        ],
+        [
+          2180,
+          0
+        ]
+      ],
+      "ece": 0.0021,
+      "prior_threshold": 0.4289,
+      "at_prior_f1": 0.5003,
+      "at_prior_precision": 0.4238,
+      "at_prior_recall": 0.6106,
+      "at_prior_balanced_acc": 0.4949,
+      "pred_std": 0.0034
+    },
+    {
+      "model": "Random Forest (Regularized)",
+      "threshold": 0.5,
+      "accuracy": 0.5722,
+      "balanced_accuracy": 0.5,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "roc_auc": 0.4849,
+      "pr_auc": 0.4197,
+      "brier_score": 0.2448,
+      "log_loss": 0.6828,
+      "confusion_matrix": [
+        [
+          2916,
+          0
+        ],
+        [
+          2180,
+          0
+        ]
+      ],
+      "ece": 0.0014,
+      "prior_threshold": 0.4289,
+      "at_prior_f1": 0.4614,
+      "at_prior_precision": 0.4134,
+      "at_prior_recall": 0.522,
+      "at_prior_balanced_acc": 0.4841,
+      "pred_std": 0.0016
+    },
+    {
+      "model": "Extra Trees (Regularized)",
+      "threshold": 0.5,
+      "accuracy": 0.5722,
+      "balanced_accuracy": 0.5,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "roc_auc": 0.4831,
+      "pr_auc": 0.4175,
+      "brier_score": 0.2448,
+      "log_loss": 0.6828,
+      "confusion_matrix": [
+        [
+          2916,
+          0
+        ],
+        [
+          2180,
+          0
+        ]
+      ],
+      "ece": 0.0014,
+      "prior_threshold": 0.4289,
+      "at_prior_f1": 0.4815,
+      "at_prior_precision": 0.4159,
+      "at_prior_recall": 0.5716,
+      "at_prior_balanced_acc": 0.4857,
+      "pred_std": 0.0014
+    },
+    {
+      "model": "HistGradientBoosting",
+      "threshold": 0.5,
+      "accuracy": 0.5722,
+      "balanced_accuracy": 0.5,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "roc_auc": 0.4915,
+      "pr_auc": 0.4211,
+      "brier_score": 0.2448,
+      "log_loss": 0.6828,
+      "confusion_matrix": [
+        [
+          2916,
+          0
+        ],
+        [
+          2180,
+          0
+        ]
+      ],
+      "ece": 0.0015,
+      "prior_threshold": 0.4289,
+      "at_prior_f1": 0.4735,
+      "at_prior_precision": 0.4195,
+      "at_prior_recall": 0.5436,
+      "at_prior_balanced_acc": 0.4906,
+      "pred_std": 0.0032
+    },
+    {
+      "model": "XGBoost (Regularized)",
+      "threshold": 0.5,
+      "accuracy": 0.5722,
+      "balanced_accuracy": 0.5,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "roc_auc": 0.4873,
+      "pr_auc": 0.4172,
+      "brier_score": 0.2449,
+      "log_loss": 0.6829,
+      "confusion_matrix": [
+        [
+          2916,
+          0
+        ],
+        [
+          2180,
+          0
+        ]
+      ],
+      "ece": 0.0016,
+      "prior_threshold": 0.4289,
+      "at_prior_f1": 0.4739,
+      "at_prior_precision": 0.4214,
+      "at_prior_recall": 0.5413,
+      "at_prior_balanced_acc": 0.4929,
+      "pred_std": 0.0036
+    }
+  ],
+  "volume_forecast_benchmark": {
+    "task": "Daily Incident Count per City (2024 Temporal Holdout)",
+    "train_rows": 41499,
+    "test_rows": 6177,
+    "best_model": "Ridge Regression",
+    "candidates": [
+      {
+        "model": "Ridge Regression",
+        "mae": 0.6546,
+        "rmse": 0.8832,
+        "r2": 0.4281
+      },
+      {
+        "model": "HistGradientBoosting Regressor",
+        "mae": 0.6644,
+        "rmse": 0.8885,
+        "r2": 0.4212
+      },
+      {
+        "model": "Random Forest Regressor",
+        "mae": 0.6632,
+        "rmse": 0.8906,
+        "r2": 0.4185
+      },
+      {
+        "model": "Dummy Mean Baseline",
+        "mae": 0.8688,
+        "rmse": 1.1679,
+        "r2": -0.0
+      }
+    ]
+  },
+  "dataset_audit": {
+    "raw_records": 40160,
+    "total_indexed_records": 40980,
+    "synthetic_extension_records": 820,
+    "legacy_date_parse_failures_fixed": 24320,
+    "date_range_start": "2020-01-01",
+    "date_range_end": "2024-07-31",
+    "cities_raw": 29,
+    "cities_indexed": 30,
+    "violent_rate_raw": 0.4288,
+    "violent_rate_dehradun_ext": 0.4598,
+    "city_volume_min": 320,
+    "city_volume_max": 5400,
+    "uniformity_tests": {
+      "crime_description_chi2_p": 0.9265,
+      "hour_of_day_chi2_p": 0.3513,
+      "day_of_week_chi2_p": 1.0,
+      "interpretation": "Source CSV exhibits statistically uniform crime categories, hours, and weekdays (approx. 1 record/hour across 2020-2024), while city totals vary substantially (320-5400). This explains why violent-share classification sits near chance while spatial city-volume modeling carries signal."
+    },
+    "coordinate_provenance": "Coordinates are synthetically dispersed (sigma ~550m) around real Indian municipal locality centroids because source CSV provides city names only."
+  },
+  "accuracy": 0.5722,
+  "precision": 0.0,
+  "recall": 0.0,
+  "f1_score": 0.0,
+  "roc_auc": 0.4939,
+  "pr_auc": 0.4227,
+  "brier_score": 0.2448,
+  "total_samples": 40160,
+  "prior_violent_rate": 0.4288
+}

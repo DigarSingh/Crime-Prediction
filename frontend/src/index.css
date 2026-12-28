@@ -2,66 +2,221 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+:root {
+  color-scheme: light;
+  --bg-canvas: #f3f5f4;
+  --bg-surface: #ffffff;
+  --bg-subtle: #e9eeec;
+  --bg-rail: #11222b;
+  --bg-rail-hover: #19313d;
+  --bg-rail-active: #175c76;
+  --text-rail: #d8e4e8;
+  --text-rail-muted: #8ea5b0;
+  --text-primary: #122027;
+  --text-secondary: #3f525c;
+  --text-muted: #5b6f7a;
+  --border-subtle: #d5dde0;
+  --border-strong: #aebbc1;
+  --accent: #175c76;
+  --accent-hover: #11475c;
+  --accent-soft: #e3f0f4;
+  --risk-high: #be3422;
+  --risk-high-hover: #9f291a;
+  --risk-high-soft: #fbeae7;
+  --risk-med: #9c5f0c;
+  --risk-med-soft: #fcf3e3;
+  --risk-low: #186954;
+  --risk-low-soft: #e4f3ee;
+  --focus-ring: #175c76;
+  --shadow-plane: 0 1px 2px rgba(17, 34, 43, 0.05);
+  --shadow-raised: 0 6px 18px rgba(17, 34, 43, 0.08), 0 1px 3px rgba(17, 34, 43, 0.05);
 }
 
-code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-canvas: #0c1318;
+  --bg-surface: #121c24;
+  --bg-subtle: #182530;
+  --bg-rail: #090f14;
+  --bg-rail-hover: #14222c;
+  --bg-rail-active: #1d6c8a;
+  --text-rail: #dce6ec;
+  --text-rail-muted: #869eab;
+  --text-primary: #e8eef2;
+  --text-secondary: #b1c0ca;
+  --text-muted: #8ea0ac;
+  --border-subtle: #243440;
+  --border-strong: #374b5a;
+  --accent: #4aa3c4;
+  --accent-hover: #64b4d2;
+  --accent-soft: #13313f;
+  --risk-high: #f06a56;
+  --risk-high-hover: #e05541;
+  --risk-high-soft: #3a1914;
+  --risk-med: #e6a844;
+  --risk-med-soft: #33250f;
+  --risk-low: #44ba99;
+  --risk-low-soft: #102e26;
+  --focus-ring: #5fb2d0;
+  --shadow-plane: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-raised: 0 8px 24px rgba(0, 0, 0, 0.44);
 }
 
-/* Custom scrollbar */
+@layer base {
+  html {
+    font-family: 'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  ::selection {
+    background-color: var(--accent-soft);
+    color: var(--text-primary);
+  }
+
+  input,
+  textarea,
+  select {
+    caret-color: var(--accent);
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Scrollbar matched to surface tokens */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: var(--bg-canvas);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #888;
-  border-radius: 4px;
+  background: var(--border-strong);
+  border-radius: 9999px;
+  border: 2px solid var(--bg-canvas);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #555;
+  background: var(--text-muted);
 }
 
-/* Animations */
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
+/* Motion: fast, restrained state transitions */
+@keyframes skeletonShimmer {
+  0% {
+    background-position: 200% 0;
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  100% {
+    background-position: -200% 0;
   }
 }
 
-.animate-fadeIn {
-  animation: fadeIn 0.5s ease-in-out;
+.skeleton-line {
+  background: linear-gradient(90deg, var(--bg-subtle) 25%, var(--border-subtle) 50%, var(--bg-subtle) 75%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.4s ease-in-out infinite;
 }
 
-/* Loading spinner */
-.spinner {
-  border: 3px solid #f3f3f3;
-  border-top: 3px solid #1e40af;
-  border-radius: 50%;
-  width: 40px;
-  height: 40px;
-  animation: spin 1s linear infinite;
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
-@keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+/* Leaflet polish matched to light/dark theme */
+.leaflet-container {
+  width: 100%;
+  height: 100%;
+  background-color: var(--bg-subtle);
+  font-family: 'Public Sans', sans-serif;
+  z-index: 10;
+}
+
+.leaflet-popup-content-wrapper {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  box-shadow: var(--shadow-raised);
+}
+
+.leaflet-popup-tip {
+  background-color: var(--bg-surface);
+}
+
+.leaflet-control-zoom a {
+  background-color: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-subtle) !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: var(--bg-subtle) !important;
+}
+
+.leaflet-control-attribution {
+  background-color: rgba(255, 255, 255, 0.85) !important;
+  color: #334155 !important;
+  font-size: 10px !important;
+}
+
+[data-theme='dark'] .leaflet-tile-pane {
+  filter: invert(0.92) hue-rotate(185deg) brightness(0.86) contrast(0.92) saturate(0.6);
+}
+
+[data-theme='dark'] .leaflet-control-attribution {
+  background-color: rgba(12, 19, 24, 0.85) !important;
+  color: #9fb2bd !important;
+}
+
+[data-theme='dark'] .leaflet-control-attribution a {
+  color: #64b4d2 !important;
+}
+
+/* Skip link for keyboard navigation */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  background: var(--accent);
+  color: #ffffff;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 0 0 8px 0;
+}
+
+.skip-link:focus {
+  left: 0;
 }

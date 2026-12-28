@@ -1,252 +1,90 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
+import { CheckCircle2, ShieldAlert, XCircle } from 'lucide-react';
+import { Card, PageHeader } from './ui';
 
-const About = () => {
+export default function About() {
   return (
-    <div className="max-w-4xl mx-auto animate-fadeIn">
-      <div className="p-8 bg-white rounded-lg shadow-lg">
-        <h1 className="mb-6 text-4xl font-bold text-gray-800">
-          About CrimeSafe AI
-        </h1>
-        
-        <div className="prose max-w-none">
-          <p className="mb-6 text-lg text-gray-600">
-            CrimeSafe AI is an intelligent crime prediction and emergency response system that 
-            leverages machine learning to predict crime-prone areas and provide real-time emergency assistance.
+    <article className="max-w-4xl space-y-6">
+      <PageHeader
+        title="Methodology, Data Provenance & Ethics"
+        description="Complete transparency into how CrimeSafe AI parses data, guards against leakage, quantifies uncertainty, and protects user privacy."
+      />
+
+      <Card padding="p-6" className="space-y-3">
+        <h2 className="text-lg font-bold text-ink">Responsible AI Charter</h2>
+        <p className="text-sm text-ink-secondary leading-relaxed max-w-[70ch]">
+          <strong className="text-ink">Prediction does not equal accusation.</strong> Risk estimates reflect historical incident concentrations and spatial proximity only. They exist for situational awareness, travel planning, and emergency preparedness — never to profile individuals, neighborhoods, or communities. Anonymous risk lookups store no personal identity.
+        </p>
+      </Card>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <Card padding="p-5" className="space-y-3">
+          <h2 className="text-sm font-bold text-risk-low inline-flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4" /> Approved Pre-Crime Features (21)
+          </h2>
+          <ul className="text-xs text-ink-secondary space-y-1.5 list-disc list-inside leading-relaxed">
+            <li>Coordinates (<code className="font-mono">Latitude</code>, <code className="font-mono">Longitude</code>)</li>
+            <li>BallTree incident counts &amp; densities across 500m, 1km, 3km, and 5km (computed strictly inside each CV fold)</li>
+            <li>Cyclical sin/cos encodings for hour, weekday (<code className="font-mono">0=Mon</code>), and month</li>
+            <li>Weekend and late-night window flags</li>
+          </ul>
+        </Card>
+
+        <Card padding="p-5" className="space-y-3">
+          <h2 className="text-sm font-bold text-risk-high inline-flex items-center gap-2">
+            <XCircle className="w-4 h-4" /> Strictly Excluded Leakage Fields
+          </h2>
+          <ul className="text-xs text-ink-secondary space-y-1.5 list-disc list-inside leading-relaxed">
+            <li><code className="font-mono">Police Deployed</code> &amp; <code className="font-mono">Case Closed</code> / <code className="font-mono">Date Case Closed</code></li>
+            <li><code className="font-mono">Weapon Used</code>, <code className="font-mono">Victim Age</code>, <code className="font-mono">Victim Gender</code></li>
+            <li><code className="font-mono">Crime Description</code>, <code className="font-mono">Crime Domain</code>, <code className="font-mono">Crime Code</code></li>
+            <li>Synthetic Dehradun extension rows excluded from validation metrics</li>
+          </ul>
+        </Card>
+      </div>
+
+      <Card padding="p-6" className="space-y-3">
+        <h2 className="text-lg font-bold text-ink inline-flex items-center gap-2">
+          <ShieldAlert className="w-5 h-5 text-risk-med" /> Dataset Audit &amp; Known Limitations
+        </h2>
+        <div className="text-sm text-ink-secondary space-y-2.5 leading-relaxed max-w-[70ch]">
+          <p>
+            The base dataset (<code className="font-mono text-xs">crime_dataset_india.csv</code>, 40,160 rows, 29 cities) is a synthetic benchmark spanning <strong>2020-01-01 to 2024-07-31</strong> with one record per hour. Chi-square tests confirm uniform distributions across crime descriptions (p = 0.93), hour of day (p = 0.35), and day of week (p = 1.00).
           </p>
+          <p>
+            During the rebuild, we fixed a legacy date-parsing defect where <code className="font-mono text-xs">%d-%m-%Y</code> silently coerced <strong>24,320 rows (60.6%)</strong> to 2022-01-01, and replaced the biased 9-category Dehradun extension with an unbiased 820-row sample flagged <code className="font-mono text-xs">is_synthetic_extension=1</code>.
+          </p>
+          <p>
+            Spatial coordinates are synthetically dispersed (σ ≈ 550 m) around verified Indian municipal locality centroids because the source CSV records city names only. All station contacts are seeded from public police directories, and no live police CAD dispatch webhook is connected — dialing <strong>112</strong> is required for active physical dispatch.
+          </p>
+        </div>
+      </Card>
 
-          {/* Features */}
-          <div className="mb-8">
-            <h2 className="mb-4 text-2xl font-bold text-gray-800">Key Features</h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="p-4 rounded-lg bg-blue-50">
-                <h3 className="mb-2 text-lg font-bold">🤖 AI-Powered Predictions</h3>
-                <p className="text-sm text-gray-600">
-                  Machine learning models trained on historical crime data to predict high-risk zones
-                </p>
-              </div>
-
-              <div className="p-4 rounded-lg bg-green-50">
-                <h3 className="mb-2 text-lg font-bold">🗺️ Interactive Heatmaps</h3>
-                <p className="text-sm text-gray-600">
-                  Visualize crime hotspots on interactive maps with real-time data
-                </p>
-              </div>
-
-              <div className="p-4 rounded-lg bg-red-50">
-                <h3 className="mb-2 text-lg font-bold">🚨 Emergency Response</h3>
-                <p className="text-sm text-gray-600">
-                  Instant access to nearby police stations and emergency services
-                </p>
-              </div>
-
-              <div className="p-4 rounded-lg bg-purple-50">
-                <h3 className="mb-2 text-lg font-bold">📊 Data Analytics</h3>
-                <p className="text-sm text-gray-600">
-                  Comprehensive crime statistics and trend analysis
-                </p>
-              </div>
-            </div>
+      <Card padding="p-6" className="space-y-3">
+        <h2 className="text-lg font-bold text-ink">Architecture Summary</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-ink-secondary">
+          <div className="p-3.5 rounded-md bg-canvas border border-line">
+            <p className="font-bold text-ink mb-1">Frontend</p>
+            <p>React 18, React Router v6, Tailwind CSS token themes (Light / Night Watch), Leaflet + OpenStreetMap basemaps, Chart.js 4, Lucide icons.</p>
           </div>
-
-          {/* Technology Stack */}
-          <div className="mb-8">
-            <h2 className="mb-4 text-2xl font-bold text-gray-800">Technology Stack</h2>
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-              <div>
-                <h3 className="mb-2 font-bold text-primary">Frontend</h3>
-                <ul className="space-y-1 text-sm text-gray-600">
-                  <li>⚛️ React.js</li>
-                  <li>🎨 Tailwind CSS</li>
-                  <li>🗺️ Leaflet.js / React Leaflet</li>
-                  <li>📊 Chart.js</li>
-                  <li>🌐 Axios</li>
-                </ul>
-              </div>
-
-              <div>
-                <h3 className="mb-2 font-bold text-primary">Backend</h3>
-                <ul className="space-y-1 text-sm text-gray-600">
-                  <li>🐍 Python Flask</li>
-                  <li>🤖 scikit-learn</li>
-                  <li>📊 pandas & numpy</li>
-                  <li>💾 joblib</li>
-                  <li>📈 matplotlib</li>
-                </ul>
-              </div>
-
-              <div>
-                <h3 className="mb-2 font-bold text-primary">APIs & Services</h3>
-                <ul className="space-y-1 text-sm text-gray-600">
-                  <li>🗺️ Google Maps API</li>
-                  <li>📍 Geolocation API</li>
-                  <li>🏢 Google Places API</li>
-                  <li>📊 REST API</li>
-                </ul>
-              </div>
-            </div>
+          <div className="p-3.5 rounded-md bg-canvas border border-line">
+            <p className="font-bold text-ink mb-1">Backend API</p>
+            <p>Flask 3.1 Blueprints, SQLAlchemy 2.0 (SQLite local / PostgreSQL-ready), scrypt session auth, sliding-window rate limiting, deterministic geodesic routing.</p>
           </div>
-
-          {/* How It Works */}
-          <div className="mb-8">
-            <h2 className="mb-4 text-2xl font-bold text-gray-800">How It Works</h2>
-            <div className="space-y-4">
-              <div className="flex items-start">
-                <div className="flex items-center justify-center flex-shrink-0 w-8 h-8 mr-4 font-bold text-white rounded-full bg-primary">
-                  1
-                </div>
-                <div>
-                  <h3 className="mb-1 font-bold">Data Collection</h3>
-                  <p className="text-sm text-gray-600">
-                    Historical crime data is collected from public datasets (Chicago Crime Data, etc.)
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start">
-                <div className="flex items-center justify-center flex-shrink-0 w-8 h-8 mr-4 font-bold text-white rounded-full bg-primary">
-                  2
-                </div>
-                <div>
-                  <h3 className="mb-1 font-bold">Data Preprocessing</h3>
-                  <p className="text-sm text-gray-600">
-                    Data is cleaned, normalized, and feature-engineered (time, location, crime type)
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start">
-                <div className="flex items-center justify-center flex-shrink-0 w-8 h-8 mr-4 font-bold text-white rounded-full bg-primary">
-                  3
-                </div>
-                <div>
-                  <h3 className="mb-1 font-bold">Model Training</h3>
-                  <p className="text-sm text-gray-600">
-                    Random Forest classifier is trained to predict crime probability based on features
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start">
-                <div className="flex items-center justify-center flex-shrink-0 w-8 h-8 mr-4 font-bold text-white rounded-full bg-primary">
-                  4
-                </div>
-                <div>
-                  <h3 className="mb-1 font-bold">Real-time Prediction</h3>
-                  <p className="text-sm text-gray-600">
-                    Users input location and time to get instant crime risk assessment
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start">
-                <div className="flex items-center justify-center flex-shrink-0 w-8 h-8 mr-4 font-bold text-white rounded-full bg-primary">
-                  5
-                </div>
-                <div>
-                  <h3 className="mb-1 font-bold">Emergency Response</h3>
-                  <p className="text-sm text-gray-600">
-                    Google Maps API locates nearest police stations and provides directions
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Machine Learning Model */}
-          <div className="p-6 mb-8 rounded-lg bg-gradient-to-r from-blue-50 to-indigo-50">
-            <h2 className="mb-4 text-2xl font-bold text-gray-800">Machine Learning Model</h2>
-            <div className="space-y-3 text-sm text-gray-700">
-              <p><strong>Algorithm:</strong> Random Forest Classifier</p>
-              <p><strong>Features:</strong> Latitude, Longitude, Hour, Day of Week, Month, Crime Type</p>
-              <p><strong>Target:</strong> Binary classification (High-risk vs Low-risk)</p>
-              <p><strong>Performance:</strong> ~94% accuracy on test data</p>
-              <p><strong>Training Data:</strong> Chicago Crime Dataset (2001-Present)</p>
-            </div>
-          </div>
-
-          {/* Use Cases */}
-          <div className="mb-8">
-            <h2 className="mb-4 text-2xl font-bold text-gray-800">Use Cases</h2>
-            <ul className="space-y-2 text-gray-700">
-              <li className="flex items-start">
-                <span className="mr-2">👮</span>
-                <span><strong>Law Enforcement:</strong> Optimize patrol routes based on predicted high-risk zones</span>
-              </li>
-              <li className="flex items-start">
-                <span className="mr-2">🏙️</span>
-                <span><strong>City Planning:</strong> Identify areas needing better lighting and security</span>
-              </li>
-              <li className="flex items-start">
-                <span className="mr-2">🚶</span>
-                <span><strong>Citizens:</strong> Check safety of routes before traveling</span>
-              </li>
-              <li className="flex items-start">
-                <span className="mr-2">🏢</span>
-                <span><strong>Businesses:</strong> Assess security needs for new locations</span>
-              </li>
-              <li className="flex items-start">
-                <span className="mr-2">🎓</span>
-                <span><strong>Research:</strong> Study crime patterns and prevention strategies</span>
-              </li>
-            </ul>
-          </div>
-
-          {/* Future Enhancements */}
-          <div className="mb-8">
-            <h2 className="mb-4 text-2xl font-bold text-gray-800">Future Enhancements</h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="p-4 rounded-lg bg-gray-50">
-                <h3 className="mb-2 font-semibold">🧠 Deep Learning</h3>
-                <p className="text-sm text-gray-600">
-                  Implement LSTM networks for time-series crime prediction
-                </p>
-              </div>
-
-              <div className="p-4 rounded-lg bg-gray-50">
-                <h3 className="mb-2 font-semibold">💬 AI Chatbot</h3>
-                <p className="text-sm text-gray-600">
-                  OpenAI-powered chatbot for safety guidance and Q&A
-                </p>
-              </div>
-
-              <div className="p-4 rounded-lg bg-gray-50">
-                <h3 className="mb-2 font-semibold">📱 SMS Alerts</h3>
-                <p className="text-sm text-gray-600">
-                  Twilio integration for emergency SMS notifications
-                </p>
-              </div>
-
-              <div className="p-4 rounded-lg bg-gray-50">
-                <h3 className="mb-2 font-semibold">🎯 K-Means Clustering</h3>
-                <p className="text-sm text-gray-600">
-                  Advanced hotspot detection using clustering algorithms
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Contact */}
-          <div className="p-6 text-white rounded-lg bg-gradient-to-r from-primary to-secondary">
-            <h2 className="mb-4 text-2xl font-bold">Get In Touch</h2>
-            <p className="mb-4">
-              Have questions or suggestions? We'd love to hear from you!
-            </p>
-            <div className="flex space-x-4">
-              <a href="mailto:contact@crimesafe.ai" className="hover:underline">
-                📧 Email
-              </a>
-              <a href="#" className="hover:underline">
-                🐙 GitHub
-              </a>
-              <a href="#" className="hover:underline">
-                🐦 Twitter
-              </a>
-            </div>
+          <div className="p-3.5 rounded-md bg-canvas border border-line">
+            <p className="font-bold text-ink mb-1">ML Pipeline</p>
+            <p>Scikit-Learn + XGBoost benchmark suite, CalibratedClassifierCV, leak-free BallTree splits, dual-task violent-share + daily city volume evaluation.</p>
           </div>
         </div>
-      </div>
-    </div>
-  );
-};
+      </Card>
 
-export default About;
+      <div className="flex flex-wrap gap-4 text-xs font-semibold text-accent">
+        <Link to="/" className="hover:underline">Operations Overview</Link>
+        <Link to="/predict" className="hover:underline">Risk Prediction</Link>
+        <Link to="/analytics" className="hover:underline">ML Benchmarks</Link>
+        <Link to="/emergency" className="hover:underline">Emergency 112</Link>
+      </div>
+    </article>
+  );
+}
