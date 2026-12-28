@@ -21,7 +21,17 @@ class Base(DeclarativeBase):
     """Declarative base for all ORM models."""
 
 
+def _normalize_database_url(url: str) -> str:
+    """Ensure SQLAlchemy 2.1+ uses psycopg2 for Render/Railway/Docker postgres URLs."""
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg2://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg2://" + url[len("postgresql://") :]
+    return url
+
+
 def _make_engine(database_url: str):
+    database_url = _normalize_database_url(database_url)
     kwargs: dict[str, Any] = {"future": True, "pool_pre_ping": True}
     if database_url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
