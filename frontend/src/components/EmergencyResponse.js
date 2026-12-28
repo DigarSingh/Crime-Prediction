@@ -1,391 +1,388 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Crosshair, FileWarning, Languages, PhoneCall, Search, Send, Siren } from 'lucide-react';
+import { api, extractErrorMessage } from '../api/client';
+import { useLanguage } from '../context/LanguageContext';
+import { useToast } from '../context/ToastContext';
+import { formatCoord } from '../utils/format';
+import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton } from './ui';
 
-const API_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000';
-
-const EMERGENCY_HELPLINES = [
-  { name: 'National Emergency Number', number: '112', description: 'Single emergency response for Police, Fire & Medical', icon: '🚨', primary: true },
-  { name: 'Police Control Room', number: '100', description: 'Immediate law enforcement response', icon: '👮', primary: true },
-  { name: 'Women Safety Helpline', number: '1091', description: 'Dedicated round-the-clock women safety support', icon: '🛡️', primary: false },
-  { name: 'Cyber Crime Reporting', number: '1930', description: 'National cyber fraud & crime reporting hotline', icon: '💻', primary: false },
-  { name: 'Ambulance & Medical', number: '108', description: 'Emergency medical transport & paramedic assistance', icon: '🚑', primary: false }
+const CITY_FALLBACKS = [
+  { label: 'Delhi NCR', lat: 28.6315, lng: 77.2167 },
+  { label: 'Mumbai', lat: 19.0596, lng: 72.8295 },
+  { label: 'Bangalore', lat: 12.9784, lng: 77.5922 },
+  { label: 'Dehradun', lat: 30.3216, lng: 78.0386 },
 ];
 
-const EmergencyResponse = () => {
-  const [userLocation, setUserLocation] = useState(null);
+const INCIDENT_TYPES = [
+  'Theft',
+  'Burglary',
+  'Assault',
+  'Robbery',
+  'Harassment',
+  'Vandalism',
+  'Suspicious Activity',
+  'Cybercrime / Fraud',
+  'Road Hazard',
+  'Other',
+];
+
+export default function EmergencyResponse() {
+  const { notify } = useToast();
+  const { lang, toggleLang, t } = useLanguage();
+  const [coords, setCoords] = useState(null);
+  const [coordSource, setCoordSource] = useState('requesting');
   const [stations, setStations] = useState([]);
+  const [stationQuery, setStationQuery] = useState('');
   const [loading, setLoading] = useState(false);
-  const [gpsError, setGpsError] = useState(null);
   const [error, setError] = useState(null);
-  const [sosActivated, setSosActivated] = useState(false);
-  const [gpsStatus, setGpsStatus] = useState('requesting'); // 'requesting' | 'granted' | 'denied' | 'unavailable' | 'timeout' | 'unsupported'
+  const [sosState, setSosState] = useState(null);
 
-  useEffect(() => {
-    const handleSOSEvent = () => { triggerSOS(); };
-    window.addEventListener('sosTriggered', handleSOSEvent);
+  // Anonymous incident report form
+  const [repType, setRepType] = useState('Suspicious Activity');
+  const [repSeverity, setRepSeverity] = useState('MEDIUM');
+  const [repDesc, setRepDesc] = useState('');
+  const [repSubmitting, setRepSubmitting] = useState(false);
 
-    // Auto-detect user GPS location immediately on mount
-    requestLocation(false);
-
-    return () => { window.removeEventListener('sosTriggered', handleSOSEvent); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const requestLocation = (isSOS = false) => {
+  const fetchStations = useCallback(async (lat, lon) => {
     setLoading(true);
-    setGpsError(null);
     setError(null);
-    setGpsStatus('requesting');
-
-    if (!navigator.geolocation) {
-      setGpsStatus('unsupported');
-      setGpsError('UNSUPPORTED');
-      setLoading(false);
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const loc = {
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracy: pos.coords.accuracy
-        };
-        setGpsStatus('granted');
-        setGpsError(null);
-        setUserLocation(loc);
-        fetchStations(loc.latitude, loc.longitude);
-        if (isSOS) setSosActivated(true);
-      },
-      (err) => {
-        console.warn('Geolocation error code:', err.code, err.message);
-        if (err.code === 1) {
-          setGpsStatus('denied');
-          setGpsError('PERMISSION_DENIED');
-        } else if (err.code === 2) {
-          setGpsStatus('unavailable');
-          setGpsError('POSITION_UNAVAILABLE');
-        } else if (err.code === 3) {
-          setGpsStatus('timeout');
-          setGpsError('TIMEOUT');
-        } else {
-          setGpsStatus('denied');
-          setGpsError('UNKNOWN');
-        }
-        setLoading(false);
-        if (isSOS) setSosActivated(true);
-      },
-      { timeout: 10000, enableHighAccuracy: true, maximumAge: 0 }
-    );
-  };
-
-  const fetchStations = async (lat, lng) => {
     try {
-      setLoading(true);
-      const res = await axios.post(`${API_URL}/emergency`, {
-        latitude: lat,
-        longitude: lng
-      });
-
-      if (res.data && res.data.stations) {
-        setStations(res.data.stations);
-      }
+      const res = await api.post('/emergency', { latitude: lat, longitude: lon });
+      setStations(res.data?.stations || []);
     } catch (err) {
-      console.error('Error fetching stations:', err);
-      setError('Could not reach emergency database. Ensure backend server is active.');
+      setError(extractErrorMessage(err));
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  const requestGps = useCallback(
+    (logSos = false) => {
+      if (!navigator.geolocation) {
+        setCoordSource('unavailable');
+        return;
+      }
+      setCoordSource('requesting');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const loc = {
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracy: pos.coords.accuracy,
+          };
+          setCoords(loc);
+          setCoordSource('gps');
+          fetchStations(loc.latitude, loc.longitude);
+          if (logSos) triggerSosLog(loc);
+        },
+        () => {
+          setCoordSource('denied');
+          if (logSos) {
+            setSosState({
+              notice: 'GPS denied — dial 112 immediately and share your street address.',
+              id: null,
+            });
+          }
+        },
+        { enableHighAccuracy: true, timeout: 9000, maximumAge: 0 }
+      );
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fetchStations]
+  );
+
+  const triggerSosLog = async (targetCoords = coords) => {
+    if (!targetCoords) {
+      requestGps(true);
+      return;
+    }
+    try {
+      const res = await api.post('/api/sos', {
+        latitude: targetCoords.latitude,
+        longitude: targetCoords.longitude,
+        accuracy: targetCoords.accuracy,
+        user_id: 'web-citizen',
+      });
+      setSosState({
+        id: res.data?.sos_id,
+        notice: res.data?.dispatch_notice || 'Dial 112 immediately for physical emergency dispatch.',
+        nearest: res.data?.nearest_stations?.[0]?.name,
+      });
+      notify('SOS event logged locally. Dial 112 directly for physical dispatch.', 'error');
+    } catch (err) {
+      notify(extractErrorMessage(err), 'error');
+    }
   };
 
-  const triggerSOS = () => {
-    requestLocation(true);
+  useEffect(() => {
+    const handler = () => triggerSosLog();
+    window.addEventListener('sosTriggered', handler);
+    requestGps(false);
+    return () => window.removeEventListener('sosTriggered', handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const pickCityFallback = (city) => {
+    const loc = { latitude: city.lat, longitude: city.lng, accuracy: null };
+    setCoords(loc);
+    setCoordSource(`manual:${city.label}`);
+    fetchStations(loc.latitude, loc.longitude);
+  };
+
+  const filteredStations = useMemo(() => {
+    const q = stationQuery.trim().toLowerCase();
+    if (!q) return stations;
+    return stations.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.address.toLowerCase().includes(q) ||
+        s.city.toLowerCase().includes(q)
+    );
+  }, [stations, stationQuery]);
+
+  const submitReport = async (e) => {
+    e.preventDefault();
+    if (!coords) {
+      notify('Acquire GPS or choose a city fallback first so your report has coordinates.', 'error');
+      return;
+    }
+    setRepSubmitting(true);
+    try {
+      const res = await api.post('/api/report-incident', {
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        incident_type: repType,
+        severity: repSeverity,
+        description: repDesc,
+      });
+      notify(`Anonymous report #${res.data?.report_id} saved for review.`, 'success');
+      setRepDesc('');
+    } catch (err) {
+      notify(extractErrorMessage(err), 'error');
+    } finally {
+      setRepSubmitting(false);
+    }
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 animate-fadeIn pb-12">
-      {/* Header */}
-      <div className="bg-slate-900 text-white rounded-xl p-6 sm:p-8 shadow-sm border border-slate-800">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-red-900/60 border border-red-700/50 text-red-300 text-xs font-semibold mb-3">
-              <span className="w-2 h-2 rounded-full bg-red-400 animate-ping"></span>
-              Emergency Services & Incident Dispatch Coordination
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Emergency Response & Police Proximity
-            </h1>
-            <p className="mt-1 text-slate-300 text-sm max-w-2xl">
-              Locate verified law enforcement precincts, initiate direct emergency hotline calls, and share your geolocated coordinates.
-            </p>
-          </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={t.emTitle}
+        description={t.emDesc}
+        actions={
+          <>
+            <Button variant="secondary" size="md" onClick={toggleLang} aria-label="Switch Emergency Language">
+              <Languages className="w-4 h-4" />
+              {lang === 'en' ? 'हिंदी' : 'English'}
+            </Button>
+            <Button variant="danger" size="lg" onClick={() => triggerSosLog()}>
+              <Siren className="w-4 h-4" />
+              {t.logSos}
+            </Button>
+          </>
+        }
+      />
 
-          {/* Large SOS Button */}
-          <button
-            onClick={triggerSOS}
-            className="px-6 py-4 bg-red-600 hover:bg-red-700 text-white font-extrabold text-lg sm:text-xl rounded-xl shadow-lg hover:shadow-red-500/25 transition-all transform hover:scale-[1.02] flex items-center justify-center gap-3 border-2 border-red-500"
+      {sosState && (
+        <div role="alert" className="p-4 rounded-lg bg-risk-high-soft border border-risk-high/40 text-sm space-y-1">
+          <p className="font-bold text-risk-high flex items-center gap-2">
+            <Siren className="w-4 h-4" />
+            {sosState.id ? `${t.sosLoggedPrefix} #${sosState.id} ${t.sosLoggedSuffix}` : t.sosNoGps}
+          </p>
+          <p className="text-xs text-ink-secondary leading-relaxed">
+            {sosState.notice} {sosState.nearest ? `Nearest indexed precinct: ${sosState.nearest}.` : ''}
+          </p>
+        </div>
+      )}
+
+      {/* Helplines */}
+      <section aria-label="National emergency helplines" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        {t.helplines.map((hl) => (
+          <a
+            key={hl.number}
+            href={`tel:${hl.number}`}
+            className={`p-4 rounded-lg border transition-colors flex flex-col justify-between gap-2 ${
+              hl.primary
+                ? 'bg-risk-high-soft border-risk-high/35 hover:border-risk-high'
+                : 'bg-surface border-line hover:border-line-strong'
+            }`}
           >
-            <span className="animate-pulse">🆘</span>
-            <span>ACTIVATION BEACON</span>
-          </button>
-        </div>
-      </div>
-
-      {/* SOS Activated Banner */}
-      {sosActivated && (
-        <div className="p-4 bg-red-50 border-2 border-red-500 rounded-xl text-red-900 animate-fadeIn">
-          <div className="flex items-start gap-3">
-            <span className="text-2xl">🚨</span>
-            <div className="space-y-1 text-xs sm:text-sm">
-              <p className="font-bold text-red-900">
-                EMERGENCY BEACON ACTIVE: Dial 112 Immediately
-              </p>
-              <p className="text-red-700">
-                Your current coordinates have been computed below. Tap the calling buttons below to connect with local dispatch officers.
-                <em> Note: This platform displays verified police contact information; calling 112 or local police directly is required to dispatch active physical units.</em>
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* GPS Permission Banner */}
-      {gpsError === 'PERMISSION_DENIED' && (
-        <div className="p-4 bg-red-50 border border-red-300 rounded-xl animate-fadeIn">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <span className="text-xl mt-0.5">🔒</span>
-              <div>
-                <p className="text-sm font-bold text-red-900">Location Access Blocked</p>
-                <p className="text-xs text-red-700 mt-0.5">
-                  Your browser has blocked GPS access for this site. To use your real coordinates instead of a city estimate:
-                </p>
-                <ol className="text-xs text-red-700 mt-1.5 space-y-0.5 list-decimal list-inside">
-                  <li>Click the <strong>🔒 lock icon</strong> in your browser's address bar</li>
-                  <li>Set <strong>Location</strong> to <strong>Allow</strong></li>
-                  <li>Refresh the page or click <strong>"Grant Location Access"</strong> below</li>
-                </ol>
-              </div>
-            </div>
-            <button
-              onClick={() => requestLocation(false)}
-              className="shrink-0 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition-colors"
-            >
-              🔓 Grant Location Access
-            </button>
-          </div>
-        </div>
-      )}
-
-      {gpsError === 'POSITION_UNAVAILABLE' && (
-        <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs flex items-start gap-2">
-          <span className="text-base mt-0.5">📡</span>
-          <div>
-            <p className="font-bold">GPS Signal Unavailable</p>
-            <p>Your device could not obtain a GPS fix (no satellite signal or network-assisted location). Move to an open area or enable Wi-Fi for better accuracy, then click "Refresh Live GPS".</p>
-          </div>
-        </div>
-      )}
-
-      {gpsError === 'TIMEOUT' && (
-        <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs flex items-start gap-2 justify-between">
-          <div className="flex items-start gap-2">
-            <span className="text-base mt-0.5">⏱️</span>
             <div>
-              <p className="font-bold">Location Request Timed Out</p>
-              <p>GPS lock took longer than 10 seconds. Click "Refresh Live GPS" to try again.</p>
+              <p className="text-xs font-bold text-ink">{hl.name}</p>
+              <p className="text-[11px] text-ink-secondary mt-0.5 leading-snug">{hl.desc}</p>
             </div>
-          </div>
-          <button
-            onClick={() => requestLocation(false)}
-            className="shrink-0 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg transition-colors"
-          >
-            🔄 Retry GPS
-          </button>
-        </div>
-      )}
-
-      {gpsError === 'UNSUPPORTED' && (
-        <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 text-xs flex items-center gap-2">
-          <span>🌐</span>
-          <span>Your browser does not support geolocation. Please use a modern browser with GPS enabled.</span>
-        </div>
-      )}
-
-      {error && !gpsError && (
-        <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs flex items-center gap-2">
-          <span>⚠️</span>
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* Location Bar */}
-      <div className="card-gov p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-        <div className="flex items-start sm:items-center gap-2">
-          <span className="text-base mt-0.5">📍</span>
-          <div>
-            <span className="font-semibold text-slate-700">Active Coordinates: </span>
-            {gpsStatus === 'requesting' ? (
-              <span className="text-slate-400 italic">Detecting live GPS coordinates...</span>
-            ) : userLocation ? (
-              <span className="font-mono text-slate-900">
-                {userLocation.latitude.toFixed(5)}, {userLocation.longitude.toFixed(5)}
-                <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-semibold">
-                  ✅ Live GPS{userLocation.accuracy ? ` (±${Math.round(userLocation.accuracy)}m)` : ''}
-                </span>
-              </span>
-            ) : (
-              <span className="text-slate-400">GPS location not yet acquired.</span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => requestLocation(false)}
-            disabled={loading || gpsStatus === 'requesting'}
-            className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-sm transition-colors disabled:opacity-50 flex items-center gap-1.5"
-          >
-            <span>{loading || gpsStatus === 'requesting' ? '⏳' : '📡'}</span>
-            <span>{loading || gpsStatus === 'requesting' ? 'Locating...' : 'Refresh Live GPS'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* National Emergency Hotline Grid */}
-      <div>
-        <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-3">
-          Official Emergency Helplines (India)
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {EMERGENCY_HELPLINES.map((hl) => (
-            <div
-              key={hl.number}
-              className={`p-4 rounded-xl border flex items-center justify-between transition-all ${
-                hl.primary
-                  ? 'bg-red-50/60 border-red-200 hover:border-red-400'
-                  : 'bg-white border-slate-200 hover:border-slate-300'
-              }`}
-            >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-lg">{hl.icon}</span>
-                  <p className="text-xs font-bold text-slate-900">{hl.name}</p>
-                </div>
-                <p className="text-[11px] text-slate-500 leading-snug">{hl.description}</p>
-                <p className="text-base font-extrabold text-red-600 font-mono">{hl.number}</p>
-              </div>
-
-              <a
-                href={`tel:${hl.number}`}
-                className="px-3 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg shadow-sm transition-colors whitespace-nowrap flex items-center gap-1.5"
-              >
-                <span>📞</span> Call
-              </a>
+            <div className="flex items-center justify-between pt-2 border-t border-line/60">
+              <span className="text-lg font-bold font-mono tabular-nums text-risk-high">{hl.number}</span>
+              <PhoneCall className="w-4 h-4 text-risk-high" />
             </div>
-          ))}
-        </div>
-      </div>
+          </a>
+        ))}
+      </section>
 
-      {/* Nearest Police Stations List */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-              Nearest Police Stations ({stations.length})
-            </h2>
-            <p className="text-xs text-slate-500">Sorted by computed Haversine distance from your location</p>
-          </div>
-          {stations.length > 0 && (
-            <span className="badge-pill bg-emerald-100 text-emerald-800">
-              Closest: {stations[0].distance_km} km away
+      <p className="text-[11px] text-ink-muted">{t.offlineNote}</p>
+
+      {/* Location Selector */}
+      <Card padding="p-4" className="flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+        <div className="space-y-0.5">
+          <span className="font-semibold text-ink-secondary">{t.activeCoords} </span>
+          {coords ? (
+            <span className="font-mono tabular-nums text-ink font-semibold">
+              {formatCoord(coords.latitude, 5)}, {formatCoord(coords.longitude, 5)}
+              {' '}
+              <Badge tone={coordSource === 'gps' ? 'low' : 'neutral'} className="ml-1">
+                {coordSource === 'gps'
+                  ? `Live GPS${coords.accuracy ? ` ±${Math.round(coords.accuracy)}m` : ''}`
+                  : coordSource.replace('manual:', 'Manual: ')}
+              </Badge>
             </span>
+          ) : coordSource === 'requesting' ? (
+            <span className="text-ink-muted">{t.detectingGps}</span>
+          ) : (
+            <span className="text-risk-med font-medium">{t.gpsDenied}</span>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {CITY_FALLBACKS.map((city) => (
+            <Button key={city.label} variant="secondary" size="sm" onClick={() => pickCityFallback(city)}>
+              {city.label}
+            </Button>
+          ))}
+          <Button variant="primary" size="sm" onClick={() => requestGps(false)}>
+            <Crosshair className="w-3.5 h-3.5" /> {t.refreshGps}
+          </Button>
+        </div>
+      </Card>
 
-        {loading ? (
-          <div className="flex justify-center items-center py-12">
-            <div className="spinner"></div>
+      {error && <ErrorState message={error} onRetry={() => coords && fetchStations(coords.latitude, coords.longitude)} />}
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        {/* Precinct List */}
+        <div className="xl:col-span-8 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-ink">{t.nearbyStations} ({filteredStations.length})</h2>
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={stationQuery}
+                onChange={(e) => setStationQuery(e.target.value)}
+                placeholder={t.filterPlaceholder}
+                aria-label="Filter nearby police stations"
+                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md border border-line-strong bg-surface text-ink"
+              />
+            </div>
           </div>
-        ) : stations.length === 0 ? (
-          <div className="card-gov p-8 text-center text-slate-500 text-xs">
-            No police stations found for current coordinates. Try selecting another city above.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {stations.map((st, idx) => (
-              <div key={idx} className="card-gov p-5 flex flex-col justify-between space-y-3">
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="text-[10px] font-bold text-blue-700 uppercase tracking-wider">
-                        Rank #{idx + 1}
-                      </span>
-                      <h3 className="text-base font-bold text-slate-900">{st.name}</h3>
-                      <p className="text-xs text-slate-500 mt-0.5">{st.address}</p>
-                    </div>
-                    <span className="badge-pill bg-blue-100 text-blue-800 whitespace-nowrap text-xs font-bold">
-                      {st.distance_km} km
-                    </span>
-                  </div>
 
-                  {st.officer_in_charge && (
-                    <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-600 space-y-1">
-                      <p>
-                        <strong>Officer in Charge:</strong> {st.officer_in_charge}
-                      </p>
-                      <p>
-                        <strong>Personnel on Duty:</strong> {st.total_officers || '35+'} Officers
-                      </p>
+          {loading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-44" />)}
+            </div>
+          ) : filteredStations.length === 0 ? (
+            <EmptyState
+              icon={PhoneCall}
+              title={t.noStationsTitle}
+              description={t.noStationsDesc}
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredStations.map((st, idx) => (
+                <Card key={st.id || st.name} padding="p-4" className="flex flex-col justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-mono text-ink-muted">#{idx + 1} · {st.city}</span>
+                        <h3 className="text-sm font-bold text-ink leading-snug">{st.name}</h3>
+                      </div>
+                      <Badge tone="accent">{st.distance_km} km</Badge>
                     </div>
-                  )}
-
-                  {st.facilities && (
-                    <div className="flex flex-wrap gap-1.5 mt-2.5">
-                      {st.facilities.map((fac, fIdx) => (
-                        <span key={fIdx} className="badge-pill bg-slate-100 text-slate-600 text-[10px]">
+                    <p className="text-xs text-ink-secondary leading-snug">{st.address}</p>
+                    {st.officer_in_charge && (
+                      <p className="text-[11px] text-ink-muted pt-1">{st.officer_in_charge}</p>
+                    )}
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {(st.facilities || []).slice(0, 4).map((fac) => (
+                        <span key={fac} className="px-2 py-0.5 text-[10px] font-medium rounded bg-subtle text-ink-secondary">
                           {fac}
                         </span>
                       ))}
                     </div>
-                  )}
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div>
-                      <span className="text-slate-500 font-medium">Direct Office Line:</span>{' '}
-                      <span className="font-mono font-bold text-slate-900">{st.phone}</span>
-                    </div>
+                  </div>
+                  <div className="pt-3 border-t border-line flex flex-wrap gap-2">
                     <a
                       href={`tel:${st.phone}`}
-                      className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded shadow-sm transition-colors flex items-center gap-1"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-[#175c76] hover:bg-[#11475c] text-white text-xs font-semibold"
                     >
-                      <span>📞</span> Dial Office
+                      <PhoneCall className="w-3.5 h-3.5" /> {st.phone}
                     </a>
-                  </div>
-
-                  {st.cug_mobile && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-slate-50">
-                      <div>
-                        <span className="text-slate-500 font-medium">Duty Officer (CUG):</span>{' '}
-                        <span className="font-mono font-bold text-emerald-700">{st.cug_mobile}</span>
-                      </div>
+                    {st.cug_mobile && (
                       <a
                         href={`tel:${st.cug_mobile}`}
-                        className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded shadow-sm transition-colors flex items-center gap-1"
+                        className="inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md border border-risk-low/40 bg-risk-low-soft text-risk-low text-xs font-semibold"
                       >
-                        <span>📱</span> Call Officer
+                        CUG
                       </a>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
+                    )}
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Anonymous Incident Report Form */}
+        <Card padding="p-5" className="xl:col-span-4 space-y-4 h-fit">
+          <div className="flex items-start gap-2.5">
+            <FileWarning className="w-5 h-5 text-accent shrink-0 mt-0.5" />
+            <div>
+              <h2 className="text-sm font-bold text-ink">{t.reportTitle}</h2>
+              <p className="text-xs text-ink-secondary mt-0.5">
+                {t.reportDesc}
+              </p>
+            </div>
           </div>
-        )}
+
+          <form onSubmit={submitReport} className="space-y-3">
+            <div>
+              <label htmlFor="rep-type" className="block text-xs font-semibold text-ink-secondary mb-1">{t.incidentType}</label>
+              <select
+                id="rep-type"
+                value={repType}
+                onChange={(e) => setRepType(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-md border border-line-strong bg-canvas text-ink"
+              >
+                {INCIDENT_TYPES.map((tp) => <option key={tp} value={tp}>{tp}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="rep-sev" className="block text-xs font-semibold text-ink-secondary mb-1">{t.severity}</label>
+              <select
+                id="rep-sev"
+                value={repSeverity}
+                onChange={(e) => setRepSeverity(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-md border border-line-strong bg-canvas text-ink"
+              >
+                {['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="rep-desc" className="block text-xs font-semibold text-ink-secondary mb-1">{t.detailsLabel}</label>
+              <textarea
+                id="rep-desc"
+                rows={4}
+                maxLength={1000}
+                value={repDesc}
+                onChange={(e) => setRepDesc(e.target.value)}
+                placeholder={t.detailsPlaceholder}
+                className="w-full px-3 py-2 text-xs rounded-md border border-line-strong bg-canvas text-ink resize-y"
+              />
+            </div>
+            <Button type="submit" className="w-full" disabled={repSubmitting || !coords}>
+              <Send className="w-3.5 h-3.5" />
+              {repSubmitting ? t.submitting : t.submitReport}
+            </Button>
+          </form>
+        </Card>
       </div>
     </div>
   );
-};
-
-export default EmergencyResponse;
+}

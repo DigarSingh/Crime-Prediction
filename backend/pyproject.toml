@@ -1,0 +1,18 @@
+[project]
+name = "crimesafe-ai-backend"
+version = "3.0.0"
+description = "Public safety intelligence, geospatial risk estimation, and emergency response API"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]

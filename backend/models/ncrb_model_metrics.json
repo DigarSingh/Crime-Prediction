@@ -1,0 +1,418 @@
+{
+  "schema_version": 3,
+  "dataset": "Official NCRB District-Wise Crime Records (2017-2022, 25 Categories)",
+  "historical_archive": "Official NCRB District-Wise IPC (2001-2014)",
+  "trained_at": "2026-12-28T14:49:22.277551+00:00",
+  "panel_rows": 4408,
+  "supervised_rows": 3609,
+  "states_count": 36,
+  "districts_count": 799,
+  "forecasts_2023_count": 755,
+  "feature_count": 26,
+  "feature_columns": [
+    "lag1_log_total",
+    "lag2_log_total",
+    "lag3_log_total",
+    "mean_prev_log_total",
+    "std_prev_log_total",
+    "ema_prev_log_total",
+    "yoy_log_diff",
+    "lag1_vs_mean_log",
+    "lag1_log_violent",
+    "lag1_log_women",
+    "lag1_log_cyber",
+    "lag1_log_property",
+    "lag1_log_other",
+    "violent_share_lag1",
+    "women_share_lag1",
+    "cyber_share_lag1",
+    "property_share_lag1",
+    "other_share_lag1",
+    "category_hhi_lag1",
+    "lag1_n_circles",
+    "is_multi_circle",
+    "state_lag1_mean_log",
+    "state_lag1_std_log",
+    "district_vs_state_log",
+    "district_state_share_lag1",
+    "years_observed_prior"
+  ],
+  "leakage_prevention": "Strictly causal lag features (years <= t-1), arbitrary integer state_code dropped. Hyperparameter tuning, OOF stacking meta-learners (LOYO-evaluated), SLSQP simplex weights, temporal 2021 blending, probability calibration (LOYO-evaluated), and conformal PI quantiles are all fit strictly inside 2018-2021. The 2022 test set (n=733) is untouched until final evaluation.",
+  "volume_regression": {
+    "selected_model": "Weighted Ensemble (OOF SLSQP)",
+    "holdout_year": 2022,
+    "train_years": "2018-2021",
+    "test_samples": 733,
+    "metrics": {
+      "name": "Weighted Ensemble (OOF SLSQP)",
+      "kind": "ensemble_weighted",
+      "oof_rmse_log": 0.5269,
+      "r2_log": 0.9228,
+      "r2_raw": 0.7832,
+      "mae_log": 0.3045,
+      "rmse_log": 0.4423,
+      "mae_raw": 623.6,
+      "rmse_raw": 1548.7,
+      "within_25pct": 0.5921,
+      "within_50pct": 0.8145
+    },
+    "pi90_actual_2022_coverage": 0.8704,
+    "benchmark": [
+      {
+        "model": "Weighted Ensemble (OOF SLSQP)",
+        "r2_log": 0.9228,
+        "r2_raw": 0.7832,
+        "mae_log": 0.3045,
+        "rmse_log": 0.4423,
+        "mae_raw": 623.6,
+        "rmse_raw": 1548.7,
+        "within_25pct": 0.5921,
+        "within_50pct": 0.8145
+      },
+      {
+        "model": "Temporal Blending (2021 val)",
+        "r2_log": 0.9219,
+        "r2_raw": 0.7641,
+        "mae_log": 0.3067,
+        "rmse_log": 0.4447,
+        "mae_raw": 634.1,
+        "rmse_raw": 1615.3,
+        "within_25pct": 0.588,
+        "within_50pct": 0.8131
+      },
+      {
+        "model": "Equal Mean Ensemble",
+        "r2_log": 0.9196,
+        "r2_raw": 0.7527,
+        "mae_log": 0.3095,
+        "rmse_log": 0.4514,
+        "mae_raw": 645.0,
+        "rmse_raw": 1653.9,
+        "within_25pct": 0.6003,
+        "within_50pct": 0.8145
+      },
+      {
+        "model": "Stacking Meta-Learner (RidgeCV)",
+        "r2_log": 0.9195,
+        "r2_raw": 0.8015,
+        "mae_log": 0.3083,
+        "rmse_log": 0.4516,
+        "mae_raw": 616.5,
+        "rmse_raw": 1481.7,
+        "within_25pct": 0.5744,
+        "within_50pct": 0.7954
+      },
+      {
+        "model": "ExtraTrees",
+        "r2_log": 0.9222,
+        "r2_raw": 0.7986,
+        "mae_log": 0.3092,
+        "rmse_log": 0.444,
+        "mae_raw": 617.8,
+        "rmse_raw": 1492.8,
+        "within_25pct": 0.5962,
+        "within_50pct": 0.8035
+      },
+      {
+        "model": "RandomForest",
+        "r2_log": 0.9122,
+        "r2_raw": 0.788,
+        "mae_log": 0.3235,
+        "rmse_log": 0.4716,
+        "mae_raw": 645.2,
+        "rmse_raw": 1531.5,
+        "within_25pct": 0.5744,
+        "within_50pct": 0.8008
+      },
+      {
+        "model": "XGBoost",
+        "r2_log": 0.9135,
+        "r2_raw": 0.6442,
+        "mae_log": 0.3222,
+        "rmse_log": 0.4681,
+        "mae_raw": 700.5,
+        "rmse_raw": 1983.9,
+        "within_25pct": 0.5703,
+        "within_50pct": 0.809
+      },
+      {
+        "model": "HistGB",
+        "r2_log": 0.9156,
+        "r2_raw": 0.7084,
+        "mae_log": 0.3186,
+        "rmse_log": 0.4625,
+        "mae_raw": 680.9,
+        "rmse_raw": 1796.0,
+        "within_25pct": 0.5744,
+        "within_50pct": 0.8022
+      },
+      {
+        "model": "Huber",
+        "r2_log": 0.9228,
+        "r2_raw": 0.7764,
+        "mae_log": 0.2974,
+        "rmse_log": 0.4422,
+        "mae_raw": 617.1,
+        "rmse_raw": 1572.6,
+        "within_25pct": 0.5907,
+        "within_50pct": 0.8172
+      },
+      {
+        "model": "Naive Persistence (lag_1)",
+        "r2_log": 0.8975,
+        "r2_raw": 0.6035,
+        "mae_log": 0.3272,
+        "rmse_log": 0.5095,
+        "mae_raw": 722.6,
+        "rmse_raw": 2094.2,
+        "within_25pct": 0.5975,
+        "within_50pct": 0.8267
+      },
+      {
+        "model": "Ridge",
+        "r2_log": 0.9043,
+        "r2_raw": 0.6985,
+        "mae_log": 0.3308,
+        "rmse_log": 0.4924,
+        "mae_raw": 707.5,
+        "rmse_raw": 1826.1,
+        "within_25pct": 0.5375,
+        "within_50pct": 0.7749
+      },
+      {
+        "model": "BayesianRidge",
+        "r2_log": 0.9047,
+        "r2_raw": 0.7005,
+        "mae_log": 0.3303,
+        "rmse_log": 0.4912,
+        "mae_raw": 706.6,
+        "rmse_raw": 1820.1,
+        "within_25pct": 0.5389,
+        "within_50pct": 0.7749
+      },
+      {
+        "model": "MLP",
+        "r2_log": 0.8471,
+        "r2_raw": -0.1305,
+        "mae_log": 0.4149,
+        "rmse_log": 0.6224,
+        "mae_raw": 1061.0,
+        "rmse_raw": 3536.3,
+        "within_25pct": 0.4638,
+        "within_50pct": 0.693
+      }
+    ]
+  },
+  "risk_tier_classification": {
+    "selected_model": "Weighted Soft Voting (OOF SLSQP)",
+    "holdout_year": 2022,
+    "classes": [
+      "Low",
+      "Medium",
+      "High"
+    ],
+    "train_tertile_thresholds": [
+      699.7,
+      1790.6
+    ],
+    "metrics": {
+      "accuracy": 0.8186,
+      "balanced_accuracy": 0.8173,
+      "macro_f1": 0.8195,
+      "weighted_f1": 0.8202,
+      "log_loss": 0.4492,
+      "brier": 0.2592,
+      "ece": 0.0243,
+      "roc_auc_ovr": 0.9429
+    },
+    "confusion_matrix": [
+      [
+        201,
+        29,
+        11
+      ],
+      [
+        11,
+        179,
+        45
+      ],
+      [
+        1,
+        36,
+        220
+      ]
+    ],
+    "benchmark": [
+      {
+        "model": "Weighted Soft Voting (OOF SLSQP)",
+        "accuracy": 0.8186,
+        "balanced_accuracy": 0.8173,
+        "macro_f1": 0.8195,
+        "weighted_f1": 0.8202,
+        "roc_auc_ovr": 0.9429
+      },
+      {
+        "model": "Temporal Blending (2021 val)",
+        "accuracy": 0.8172,
+        "balanced_accuracy": 0.8158,
+        "macro_f1": 0.8179,
+        "weighted_f1": 0.8187,
+        "roc_auc_ovr": 0.9427
+      },
+      {
+        "model": "XGBoost",
+        "accuracy": 0.8172,
+        "balanced_accuracy": 0.8158,
+        "macro_f1": 0.8181,
+        "weighted_f1": 0.8188,
+        "roc_auc_ovr": 0.9418
+      },
+      {
+        "model": "ExtraTrees",
+        "accuracy": 0.8213,
+        "balanced_accuracy": 0.8199,
+        "macro_f1": 0.8219,
+        "weighted_f1": 0.8227,
+        "roc_auc_ovr": 0.9436
+      },
+      {
+        "model": "Equal Soft Voting",
+        "accuracy": 0.8131,
+        "balanced_accuracy": 0.8116,
+        "macro_f1": 0.814,
+        "weighted_f1": 0.8149,
+        "roc_auc_ovr": 0.9414
+      },
+      {
+        "model": "HistGB",
+        "accuracy": 0.8158,
+        "balanced_accuracy": 0.8142,
+        "macro_f1": 0.8166,
+        "weighted_f1": 0.8174,
+        "roc_auc_ovr": 0.9404
+      },
+      {
+        "model": "Stacking Meta-Learner (LogReg)",
+        "accuracy": 0.8131,
+        "balanced_accuracy": 0.8114,
+        "macro_f1": 0.8138,
+        "weighted_f1": 0.8147,
+        "roc_auc_ovr": 0.9392
+      },
+      {
+        "model": "RandomForest",
+        "accuracy": 0.8186,
+        "balanced_accuracy": 0.8172,
+        "macro_f1": 0.8192,
+        "weighted_f1": 0.8199,
+        "roc_auc_ovr": 0.9414
+      },
+      {
+        "model": "LogisticReg",
+        "accuracy": 0.7913,
+        "balanced_accuracy": 0.7874,
+        "macro_f1": 0.7898,
+        "weighted_f1": 0.7914,
+        "roc_auc_ovr": 0.927
+      },
+      {
+        "model": "MLP",
+        "accuracy": 0.8035,
+        "balanced_accuracy": 0.8024,
+        "macro_f1": 0.8057,
+        "weighted_f1": 0.8066,
+        "roc_auc_ovr": 0.9342
+      },
+      {
+        "model": "Dummy (Prior Baseline)",
+        "accuracy": 0.3288,
+        "balanced_accuracy": 0.3333,
+        "macro_f1": 0.165,
+        "weighted_f1": 0.1627,
+        "roc_auc_ovr": 0.5
+      },
+      {
+        "model": "Persistence (lag_1 tier)",
+        "accuracy": 0.8117,
+        "balanced_accuracy": 0.8101,
+        "macro_f1": 0.8115,
+        "weighted_f1": 0.8124,
+        "roc_auc_ovr": null
+      }
+    ]
+  },
+  "binary_high_risk_detector": {
+    "architecture": "OOF-Weighted Soft Vote (0.39 XGBoost + 0.47 ExtraTrees + 0.04 HistGB + 0.10 LogisticReg)",
+    "weights": {
+      "XGBoost": 0.3896,
+      "ExtraTrees": 0.4741,
+      "HistGB": 0.0413,
+      "LogisticReg": 0.095
+    },
+    "threshold_volume_p75": 2208.5,
+    "accuracy": 0.8704,
+    "precision": 0.7453,
+    "recall": 0.794,
+    "f1_score": 0.7689,
+    "roc_auc": 0.9464,
+    "brier": 0.0866,
+    "ece": 0.0453,
+    "confusion_matrix": [
+      [
+        480,
+        54
+      ],
+      [
+        41,
+        158
+      ]
+    ]
+  },
+  "historical_2001_2014_validation": {
+    "available": true,
+    "train_years": "2002-2012",
+    "test_years": "2013-2014",
+    "train_rows": 7780,
+    "test_rows": 1444,
+    "total_rows_cleaned": 10186,
+    "regression_histgb": {
+      "r2_log": 0.9734,
+      "r2_raw": 0.9029,
+      "mae_log": 0.1504,
+      "rmse_log": 0.2404,
+      "mae_raw": 506.9,
+      "rmse_raw": 1212.8,
+      "within_25pct": 0.8636,
+      "within_50pct": 0.9758
+    },
+    "regression_persistence": {
+      "r2_log": 0.9741,
+      "r2_raw": 0.9156,
+      "mae_log": 0.1507,
+      "rmse_log": 0.2371,
+      "mae_raw": 492.6,
+      "rmse_raw": 1131.0,
+      "within_25pct": 0.8691,
+      "within_50pct": 0.9758
+    },
+    "tier_classification_3class": {
+      "accuracy": 0.9238,
+      "balanced_accuracy": 0.9241,
+      "macro_f1": 0.9228,
+      "roc_auc_ovr": 0.9877,
+      "thresholds": [
+        1190.7,
+        3106.0
+      ]
+    }
+  },
+  "hybrid_ensemble_summary": {
+    "artifact_size_mb": 29.1,
+    "artifact_load_ms": 1006.2,
+    "regression_winner": "Weighted Ensemble (OOF SLSQP)",
+    "regression_ensemble_won": true,
+    "classification_winner": "Weighted Soft Voting (OOF SLSQP)",
+    "classification_ensemble_won": true,
+    "calibration_method": "none"
+  }
+}

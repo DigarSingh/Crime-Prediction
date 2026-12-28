@@ -1,310 +1,182 @@
-# AI-Based Crime Prediction and Emergency Response System (CrimeSafe AI)
+# CrimeSafe AI v3.0 — Public Safety Intelligence & Emergency Response
 
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![React 18](https://img.shields.io/badge/react-18.2.0-61dafb.svg)](https://react.dev/)
-[![Flask 3.0](https://img.shields.io/badge/flask-3.0+-green.svg)](https://flask.palletsprojects.com/)
-[![Scikit-Learn](https://img.shields.io/badge/scikit--learn-1.4+-orange.svg)](https://scikit-learn.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-
-An enterprise-grade, public-safety intelligence and emergency response platform built with **React 18**, **Tailwind CSS**, **Flask**, and **Calibrated Scikit-Learn Random Forests** backed by an authentic **Geospatial Engine (BallTree & Reverse Geocoding)**. The system enables real-time crime risk prediction, multi-scale localized radius analysis (500m, 1km, 3km, 5km), dynamic spatial geofencing, multi-city incident analytics, and rapid emergency dispatch coordination without target data leakage.
+Transparent, privacy-first public-safety analytics, multi-scale BallTree geospatial risk estimation, deterministic safe-corridor routing, and emergency precinct lookup for Indian cities.
 
 ---
 
-## 🏛️ System Architecture
+## Architecture Overview
 
 ```mermaid
-flowchart TD
-    subgraph Client ["Frontend: React 18 SPA (Port 3000)"]
-        UI1["Dashboard & KPI Center"]
-        UI2["Crime Prediction Form"]
-        UI3["Interactive Leaflet Heatmap"]
-        UI4["Emergency SOS & Police Finder"]
-        UI5["Crime Analytics & Diurnal Charts"]
-        UI6["Admin Console & Dataset Uploader"]
-    end
-
-    subgraph API ["Backend: Flask REST API (Port 5000)"]
-        R1["/predict-crime"]
-        R2["/emergency"]
-        R3["/hotspots & /geofences"]
-        R4["/api/analytics"]
-        R5["/upload (Validation & Ingestion)"]
-        R6["/api/model-info & /api/health"]
-    end
-
-    subgraph ML ["Machine Learning Pipeline"]
-        FE["Pre-Crime Feature Engineering<br/>(Cyclical Time, Density, Spatial Proximity)"]
-        CAL["Probability Calibration<br/>(CalibratedClassifierCV Sigmoid)"]
-        RF["Random Forest Classifier (100 Estimators)"]
-        DECAY["Spatial Hotspot Decay<br/>(e^(-d / 3.0))"]
-    end
-
-    subgraph Data ["Data Layer"]
-        NCRB["Indian Crime Dataset (40,160 Records)"]
-        HOT["15 Spatial Clusters (Delhi, Mumbai, etc.)"]
-        GEO["10 Dynamic Geofenced Polygons/Circles"]
-    end
-
-    Client -->|Axios JSON Requests| API
-    R1 --> FE --> RF --> CAL --> DECAY --> R1
-    R2 --> HOT
-    R3 --> GEO
-    R4 --> NCRB
-    R5 --> NCRB
+flowchart LR
+    UI["React 18 + Tailwind SPA\n(Light / Night Watch themes)"] -->|Axios JSON + HttpOnly Session| API["Flask 3.1 App Factory\n(7 Blueprints + Rate Limiter)"]
+    API --> DB[("SQLAlchemy 2.0\nSQLite local / PostgreSQL prod")]
+    API --> GEO["BallTree Geospatial Engine\n(500m / 1km / 3km / 5km + Nominatim cache)"]
+    API --> ML["Leak-Free ML Service\n(Calibrated LogReg + Ridge Volume)"]
+    API --> NCRB["NCRB Hybrid Ensemble Service\n(OOF SLSQP Weighted + Live What-If)"]
+    API --> RTE["Deterministic Route Scorer\n(OSRM / Local Geodesic)"]
+    GEO --> CSV[("processed_crime_data_india.csv\n40,980 rows (40,160 base + 820 DDN ext.)")]
+    NCRB --> NCRBDATA[("ncrb_district_2017_2022.csv\n4,408 rows · 36 states · 799 districts")]
 ```
+
+### Key Highlights (v3.0 Audit, Official NCRB Data & Hybrid Ensemble)
+- **Modular Flask 3.1 Backend (`backend/app_pkg/`)**: 8 Blueprints (`health`, `prediction`, `spatial`, `emergency`, `analytics`, `preferences`, `admin`, `ncrb`), SQLAlchemy 2.0 persistence (reports, SOS logs, prediction history, saved locations, uploads, admin users/sessions, audit logs, police station directory), security headers, sliding-window rate limiting, restricted CORS, and non-blocking background scheduler.
+- **Zero Hardcoded Secrets & Real Auth**: Removed the `X-Admin-Key` header-omission bypass and client-side hardcoded passwords (`crimesafe-admin-secret-2026`, `admin123`). Admin Console uses scrypt-hashed server credentials + SHA-256-hashed opaque DB session tokens in HttpOnly cookies.
+- **Official NCRB ETL & Hybrid Ensemble Learning**: Cleaned official NCRB district archives (`2017–2022`, 25 categories, 4,408 merged district-year rows across 36 states/UTs + `2001–2014` IPC historical panel of 10,186 rows, skipping duplicate `archive (4)`). Replaced random K-fold panel leakage with **Expanding-Window Temporal CV** (`[2018]→2019`, `[2018–19]→2020`, `[2018–20]→2021`), benchmarked 8 regressors + 6 classifiers across Equal Mean, OOF-Weighted SLSQP, Stacking Meta-Learner, and Temporal 2021 Blending, and deployed the auto-selected unified bundle (`models/ncrb_hybrid_ensemble.pkl`, `18.43 MB`) with live scenario inference (`POST /api/ncrb/predict`).
+- **Rebuilt Legacy Dataset & Honest ML Benchmarks**: Fixed the `MM-DD-YYYY` date-parsing bug that corrupted **24,320 / 40,160 rows (60.6%)** into `2022-01-01`; removed Dehradun's biased 9-crime sample; eliminated future BallTree leakage; removed all hardcoded fake analytics (`99.02%` accuracy, fake hourly curve, `random.uniform` route scores); benchmarked 6 classifiers + 4 daily-volume regressors against Dummy baselines.
+- **Civic Gazette Operations Atlas UI (Vite + PWA + Bilingual Emergency):** Migrated from deprecated Create React App (`react-scripts@5.0.1`) to **Vite 6 + Vitest 3 + Playwright** (`1,322` dead packages removed; production `npm audit --omit=dev` dropped from `76` → `6` with `0` critical advisories; main entry chunk shrunk from `78.83 kB` → `26.88 kB` gzipped). Includes deep pine-slate navigation rail, Daylight & Night Watch themes, `Public Sans` + `JetBrains Mono`, offline 36-state/UT **India Choropleth Risk Map**, **side-by-side district comparison (up to 3)**, `/ncrb` live hybrid ensemble what-if simulator, **English / Hindi (`EN | हिं`) emergency toggle**, and offline shell service worker (`sw.js`).
 
 ---
 
-## ⚡ Key Features
+## Official NCRB Hybrid Ensemble Benchmarks (`2022` Untouched Holdout, `n=733`)
 
-1. **Leak-Free Predictive Pipeline**:
-   - Strictly excludes post-crime variables (`Police Deployed`, `Case Closed`, `Weapon Used`, `Victim Demographics`, `Crime Description` in $X$).
-   - Computes risk likelihood using only pre-crime spatio-temporal inputs: Latitude, Longitude, City, Hour $\sin/\cos$, Day $\sin/\cos$, Month $\sin/\cos$, weekend flags, late-night vulnerability window, spatial crime density, and proximity to historical hotspots.
+> **CV Audit Finding:** Random `StratifiedKFold` leaked same-district records across panel years (`2018–2021`), causing boosting trees to memorize COVID-19 shocks (`OOF RMSE 0.4055` → `Test R²(log) 0.8961`, `PI90 83.8%`, `34.14 MB`). Switching to strictly causal **Expanding-Window Temporal CV**, dropping arbitrary integer `state_code`, and pruning zero-weight learners boosted true `2022` generalization while shrinking the bundle by 46%.
 
-2. **Calibrated Probability Estimation**:
-   - Leverages `CalibratedClassifierCV` with sigmoid calibration over a balanced multi-class baseline, augmented by continuous exponential distance decay to active high-intensity crime zones.
+### Task 1 — Next-Year District Volume Regression (`log1p` scale)
+| Strategy / Model | Temporal OOF RMSE | Test `R² (log)` | Test `R² (raw)` | Test `MAE` | Within ±25% |
+|---|---|---|---|---|---|
+| **Weighted Ensemble (OOF SLSQP)** *(Selected)* | **0.5269** | **0.9228** | **0.7832** | **623.6** | **59.2%** |
+| Temporal Blending (`2021` val) | 0.5274 | 0.9219 | 0.7641 | 634.1 | 58.8% |
+| Equal Mean Ensemble | 0.5285 | 0.9196 | 0.7527 | 645.0 | 60.0% |
+| Stacking Meta-Learner (`RidgeCV`) | 0.5311 | 0.9195 | 0.8015 | 616.5 | 57.4% |
+| Best Individual (`ExtraTrees`) | 0.5315 | 0.9222 | 0.7986 | 617.8 | 59.6% |
+| `RandomForest` | 0.5341 | 0.9122 | 0.7880 | 645.2 | 57.4% |
+| `XGBoost` | 0.5395 | 0.9135 | 0.6442 | 700.5 | 57.0% |
+| `HistGB` | 0.5422 | 0.9156 | 0.7084 | 680.9 | 57.4% |
+| `Huber` | 0.5483 | 0.9228 | 0.7764 | 617.1 | 59.1% |
+| Naive Persistence (`lag_1`) | 0.5719 | 0.8975 | 0.6035 | 722.6 | 59.8% |
+| `MLP` *(Excluded from voting)* | 0.6093 | 0.8471 | -0.1305 | 1061.0 | 46.4% |
 
-3. **Public-Safety GovTech Dashboard**:
-   - Built with Tailwind CSS and a clean navy/slate public sector palette.
-   - 7 dedicated, fully responsive pages:
-     - `/` - **Dashboard**: KPI summary cards, live operational status, quick actions, mini-heatmap.
-     - `/predict` - **Crime Prediction**: City selector, GPS coordinate detector, time picker, probability gauge, risk factor breakdown, actionable advisories.
-     - `/heatmap` - **Crime Heatmap**: Full-height Leaflet cartography, regional focus switcher, circle risk overlays, custom SVG markers (zero broken image links).
-     - `/emergency` - **Emergency Response**: Prominent SOS beacon, geolocation verification, nearest police precincts sorted by Haversine distance, click-to-call direct phone links, and official Indian national helpline numbers (112, 100, 1091, 1930, 108).
-     - `/analytics` - **Crime Analytics**: Category breakdown doughnut, 24-hour diurnal incident curves, day-of-week bar charts, and city safety ranking tables.
-     - `/admin` - **Admin Panel**: Passkey protected console (`crimesafe-admin-secret-2026`), secure CSV dataset uploader with schema validation, model metadata inspector.
-     - `/about` - **About & Ethics**: Methodological documentation, feature engineering transparency, and Responsible AI governance charter.
+- **Learned OOF SLSQP Weights:** `ExtraTrees 49.4%`, `Huber 28.6%`, `HistGB 16.9%`, `RandomForest 2.8%`, `XGBoost 2.3%` (Δ OOF RMSE vs best individual: `-0.0046`).
+- **Distribution-Shift-Safe Mondrian 90% PI actual 2022 coverage:** **`87.0%`** (up from `85.3%` global and `83.8%` random K-fold; strata `Low 97.7% / Medium 86.9% / High 79.4%`).
+- **Task 4 — Category-Head Temporal-CV Ensembles (vs single `RidgeCV` on 2022 holdout):**
+  - `Violent`: `0.9412 → 0.9459` (`+0.0047`, `MAE 81.7`)
+  - `Women & Child`: `0.9473 → 0.9504` (`+0.0031`, `MAE 147.7`)
+  - `Cyber & Financial`: `0.8754 → 0.8790` (`+0.0036`, `MAE 161.6`)
+  - `Property`: `0.8716 → 0.8796` (`+0.0080`, `MAE 12.3`)
+- **Artifact & Latency:** `29.1 MB` (`compress=5`, includes Task 4 category ensembles), cold load `1,006 ms`, warmed-up single-district p50/p95 `53.4 / 61.0 ms`, batch 733 districts `85.8 ms`.
 
-4. **Robust REST Architecture**:
-   - Production Flask routes with input validation and geodesic calculations.
+### Task 2 — 3-Class Risk Tier Classification (`Low` / `Medium` / `High`)
+| Strategy / Model | Temporal OOF Log-Loss | Test Acc | Macro-F1 | ROC-AUC | ECE | Brier |
+|---|---|---|---|---|---|---|
+| **Weighted Soft Voting (OOF SLSQP)** *(Selected)* | **0.4276** | **81.86%** | **0.8195** | **0.9429** | **0.0243** | **0.2592** |
+| Temporal Blending (`2021` val) | 0.4290 | 81.72% | 0.8179 | 0.9427 | 0.0234 | 0.2596 |
+| Best Individual (`XGBoost`) | 0.4313 | 81.72% | 0.8181 | 0.9418 | 0.0306 | 0.2655 |
+| `ExtraTrees` | 0.4344 | 82.13% | 0.8219 | 0.9436 | 0.0231 | 0.2558 |
+| Equal Soft Voting | 0.4367 | 81.31% | 0.8140 | 0.9414 | 0.0207 | 0.2634 |
+| Stacking Meta-Learner (`LogReg`) | 0.4541 | 81.31% | 0.8138 | 0.9392 | 0.0411 | 0.2716 |
+| Persistence (`lag_1` tier) | — | 81.17% | 0.8115 | — | — | — |
 
----
-
-## 📂 Project Structure
-
-```
-Crime Prediction/
-├── backend/
-│   ├── models/
-│   │   ├── crime_prediction_model_india.pkl  # Trained calibrated model bundle
-│   │   └── model_metrics.json               # Evaluated out-of-sample metrics
-│   ├── data/
-│   │   └── crime_dataset_india.csv          # 40,160 multi-city historical records
-│   ├── uploads/                             # Secure directory for uploaded datasets
-│   ├── simple_app.py                        # Main Flask REST application server
-│   ├── train_model.py                       # Leak-free ML training and calibration script
-│   ├── geospatial_pipeline.py               # Sub-millisecond geodesic BallTree engine
-│   ├── config.py                            # Environment settings and API configuration
-│   ├── api_integrations.py                  # Real-time weather, news & geocoding integrations
-│   ├── data_pipeline.py                     # Real-time data pipeline & risk blend engine
-│   ├── notifications.py                     # Push notification service handler
-│   └── requirements.txt                     # Backend dependencies
-│
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── Dashboard.js                 # KPI summary & operational center
-│   │   │   ├── PredictionForm.js            # Spatio-temporal prediction form & gauge
-│   │   │   ├── CrimeHeatmap.js              # Full-screen interactive Leaflet map
-│   │   │   ├── EmergencyResponse.js         # SOS beacon & nearest police station finder
-│   │   │   ├── CrimeAnalytics.js            # Incident analytics & diurnal curves
-│   │   │   ├── AdminPanel.js                # Protected dataset upload & model inspector
-│   │   │   ├── About.js                     # Methodology, architecture & ethics charter
-│   │   │   └── CrimeCharts.js               # Reusable Chart.js components
-│   │   ├── App.js                           # Navigation topbar, mobile drawer & routing
-│   │   ├── index.css                        # GovTech design system & Leaflet utilities
-│   │   └── index.js                         # React DOM bootstrap
-│   ├── public/                              # HTML template & web assets
-│   ├── .env                                 # REACT_APP_API_URL=http://127.0.0.1:5000
-│   ├── tailwind.config.js                   # Tailwind color extensions
-│   └── package.json                         # Frontend dependencies & build scripts
-│
-├── start.bat                                # One-click Windows startup script
-├── audit_report.md                          # Comprehensive pre-task architectural audit report
-└── README.md                                # Platform documentation
-```
+- **Learned OOF Soft-Vote Weights:** `XGBoost 41.3%`, `ExtraTrees 35.8%`, `HistGB 12.6%`, `RandomForest 10.4%` (Δ OOF Log-Loss vs best individual: `-0.0037`).
+- **Task 3 — Binary High-Risk Detector (Top 25%, `≥2,208.5` cases/yr):** OOF-weighted soft vote (`0.47 ExtraTrees + 0.39 XGBoost + 0.10 LogReg + 0.04 HistGB`) → **`ROC-AUC 0.9464`**, **`Acc 87.04%`**, `F1 0.769`, `Brier 0.0866`, `ECE 0.0453`.
+- **Independent 14-Year IPC Validation (`2001–2012 → 2013–2014`):** `HistGB R²(log) 0.9734` (`86.4%` within ±25%), 3-Class Tier `Acc 92.38%`, `ROC-AUC 0.9877`.
 
 ---
 
-## 🚀 Quick Start Guide (Windows / Linux / macOS)
+## Legacy Synthetic Dataset Audit (Before vs After Rebuild)
+
+| Aspect | Before Rebuild | After Rebuild (Leak-Free) |
+|---|---|---|
+| Raw `Date of Occurrence` unparsed rows | **24,320 / 40,160 (60.6%)** silently set to `2022-01-01` | **0 / 40,160** (proper `MM-DD-YYYY HH:MM` parse) |
+| Dehradun violent-crime share bias | `18.9%` (9 hardcoded categories) | `46.0%` vs `42.9%` base (unbiased sample, flagged `is_synthetic_extension=1`) |
+| BallTree CV leakage | Computed over all years before split | Built strictly inside each train split / CV fold |
+| Model bundle size | `34.3 MB` | **`0.01 MB`** (compressed `LogisticRegression` calibrated bundle) |
+| Task A: Violent-share temporal ROC-AUC | `0.5208` (inflated by bug + leakage) | **`0.4939`** (honest; matches Dummy prior `Brier = 0.2448`) |
+| Task A: Reported `/statistics` accuracy | `99.02%` (hardcoded fake) | **`57.22%`** actual holdout (prior-class baseline) |
+| Task B: Daily city volume forecast (Ridge vs Dummy) | Not modeled | **`MAE = 0.6546, RMSE = 0.8832, R² = 0.4281`** vs Dummy `R² = 0.0000` |
+
+> **Dataset Transparency:** `crime_dataset_india.csv` (40,160 rows, 29 cities, `2020-01-01` to `2024-07-31`) is a synthetic benchmark with one record/hour and statistically uniform categories (`χ² p = 0.93`), hours (`p = 0.35`), and weekdays (`p = 1.00`). Coordinates are synthetically dispersed (`σ ≈ 550 m`) around real municipal locality centroids. Only city incident volumes carry meaningful predictive signal.
+
+---
+
+## Local Development Setup
 
 ### Prerequisites
-- **Python 3.10+**
-- **Node.js 18+** & **npm**
+- Python 3.10+
+- Node.js 18+ and npm
 
-### 1. One-Click Startup (Windows)
-Double-click `start.bat` in the root folder. It activates the Python virtual environment, launches Flask on `http://127.0.0.1:5000`, and launches the React dashboard on `http://localhost:3000`.
-
----
-
-### 2. Manual Installation & Execution
-
-#### A. Backend Setup
+### 1. Backend
 ```bash
-# Navigate to backend directory
 cd backend
-
-# Create virtual environment
 python -m venv venv
-
-# Activate virtual environment
-# Windows:
-venv\Scripts\activate
-# Linux/macOS:
-source venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# (Optional) Retrain leak-free model from scratch
-python train_model.py
-
-# Start Flask server
-python simple_app.py
+# Windows: venv\Scripts\activate   |   Linux/macOS: source venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env
+# Optional: set ADMIN_PASSWORD (or ADMIN_PASSWORD_HASH) in backend/.env to unlock /admin
+python create_spatial_crime_dataset.py   # regenerates processed CSV (idempotent)
+python train_model.py                    # benchmarks legacy spatial model bundle + metrics JSON
+python build_ncrb_dataset.py             # cleans official NCRB archives (read-only DataSets/)
+python train_hybrid_ensemble.py          # trains temporal-CV hybrid ensemble + 2023 forecasts
+python app.py                            # http://127.0.0.1:5000
 ```
-*Backend runs at `http://127.0.0.1:5000`.*
 
-#### B. Frontend Setup
+### 2. Frontend
 ```bash
-# Navigate to frontend directory in a separate terminal
 cd frontend
-
-# Install npm packages
+cp .env.example .env
 npm install
-
-# Start React development server
-npm start
+npm start                                # http://127.0.0.1:3000
 ```
-*Frontend runs at `http://localhost:3000`.*
+
+> On Windows, you can also run `start.bat` from the project root after creating `backend/venv` and installing dependencies.
 
 ---
 
-## 🧪 Model Performance & Diagnostics
+## Docker Production Deployment
 
-Evaluated strictly on pre-crime features using both **Temporal Holdout** (Train on 2020-2023, Test on 2024 holdout) and **Spatial GroupKFold Cross-Validation** across cities:
+```bash
+cp .env.example .env
+# Edit .env: set strong POSTGRES_PASSWORD, SECRET_KEY, and ADMIN_PASSWORD_HASH
+docker compose up --build -d
+```
 
-| Evaluation Strategy | Metric | Evaluated Score | Methodological Notes |
-| :--- | :--- | :--- | :--- |
-| **Temporal Holdout (2024)** | **Model Type** | `CalibratedClassifierCV(RandomForestClassifier)` | 100 Trees, Sigmoid Calibration |
-| **Temporal Holdout (2024)** | **Features Count** | 21 Spatio-Temporal Features | 0 Post-Crime Features (strict leakage prevention) |
-| **Temporal Holdout (2024)** | **Test Accuracy** | **58.78%** | Multi-class holdout accuracy on future 2024 data |
-| **Temporal Holdout (2024)** | **ROC-AUC** | **0.5208** | Statistically honest temporal ranking discrimination |
-| **Temporal Holdout (2024)** | **PR-AUC** | **0.4275** | Precision-Recall AUC on out-of-sample holdout |
-| **Temporal Holdout (2024)** | **Brier Score** | **0.2418** | Well-calibrated probabilistic confidence scores |
-| **Spatial 5-Fold GroupKFold** | **Mean Accuracy** | **50.46% ± 1.45%** | Cross-validation holding out unseen cities |
-| **Spatial 5-Fold GroupKFold** | **Mean ROC-AUC** | **0.5001 ± 0.0053** | Honest spatial generalization metric |
-| **Spatial 5-Fold GroupKFold** | **Mean PR-AUC** | **0.4246 ± 0.0116** | Precision-Recall baseline across city clusters |
-
-> [!NOTE]
-> **Synthetic Dataset Uniformity & Target Leakage Prevention:**
-> The underlying dataset has an approximately uniform distribution of ~1,900 incidents across 21 crime types. Any model claiming 95-99% accuracy on this dataset was suffering from target data leakage (e.g. using `Crime Description`, `Police Deployed`, or `Case Closed` to predict crime severity). Our pipeline enforces leak-free, reproducible evaluations using only information knowable *before* a future event.
+- Frontend (Nginx): `http://localhost:3000`
+- Backend (Gunicorn + PostgreSQL): `http://localhost:5000/api/health`
 
 ---
 
-## 📡 API Reference
+## Running Tests & Linting
 
-### 1. Localized Crime Prediction
-- **`POST /predict-crime`**
-  - **Payload**:
-    ```json
-    {
-      "latitude": 28.6315,
-      "longitude": 77.2167,
-      "accuracy": 15.0,
-      "hour": 22,
-      "day_of_week": 5,
-      "month": 11
-    }
-    ```
-  - **Success Response (In Coverage)**:
-    ```json
-    {
-      "success": true,
-      "is_sufficient": true,
-      "data_coverage": "HIGH",
-      "prediction": {
-        "probability": 93.46,
-        "risk_level": "High Risk",
-        "color": "red",
-        "alert": true,
-        "recommendations": ["..."],
-        "crime_type_probabilities": { "THEFT": 0.32, "ASSAULT": 0.24, ... }
-      },
-      "resolved_location": {
-        "locality": "Connaught Place",
-        "district": "New Delhi",
-        "city": "New Delhi",
-        "state": "Delhi",
-        "country": "India",
-        "consistent": true
-      },
-      "local_crime_summary": {
-        "total_incidents_in_5km": 2056,
-        "nearest_crime_distance_km": 0.009,
-        "counts_by_radius": { "500m": 95, "1km": 462, "3km": 1120, "5km": 2056 }
-      },
-      "disclaimer": "⚠️ Prediction ≠ Accusation..."
-    }
-    ```
-  - **Fallback Response (Outside Historical Data Coverage)**:
-    ```json
-    {
-      "success": true,
-      "is_sufficient": false,
-      "data_coverage": "INSUFFICIENT",
-      "message": "Insufficient historical crime data for a reliable localized estimate.",
-      "prediction": {
-        "risk_level": "Insufficient Data",
-        "probability": 0.0,
-        "color": "gray"
-      }
-    }
-    ```
+```bash
+# Backend (ruff + pytest: API, security/OWASP, geospatial, ML integrity)
+cd backend
+ruff check .
+pytest -v
 
-### 2. Reverse Geocoding & Administrative Validation
-- **`POST /api/reverse-geocode`**
-  - **Payload**: `{"latitude": 19.0760, "longitude": 72.8777}`
-  - **Response**: Resolves locality, district, city, state, country with administrative boundary consistency validation (via OpenStreetMap Nominatim with offline spatial index fallback).
-
-### 3. Multi-Scale Local Crime Summary
-- **`POST /api/local-crime-summary`**
-  - **Payload**: `{"latitude": 12.9716, "longitude": 77.5946}`
-  - **Response**: Returns sub-millisecond geodesic counts and incident densities across 500m, 1km, 3km, and 5km radii, violent crime tallies, and nearest incident records via `sklearn.neighbors.BallTree`.
-
-### 4. Emergency Response & Precinct Dispatch
-- **`POST /emergency`**
-  - **Payload**: `{"latitude": 28.6139, "longitude": 77.2090}`
-  - **Response**: Returns nearest police precincts sorted by Haversine distance, with direct telephone lines, address, and Indian national helplines (112, 100, 1091, 1930, 108).
-
-### 3. Spatial Hotspots & Geofencing
-- **`GET /hotspots`**: Returns verified crime concentration nodes across major Indian metropolitan centers.
-- **`GET /geofences`**: Returns active circular and polygon geofences with risk levels and active surveillance hours.
-- **`POST /check-geofence-entry`**: Evaluates whether coordinates fall inside an active high-risk geofence.
-
-### 4. Intelligence & Operations
-- **`GET /api/analytics`**: Aggregate counts by crime category, 24-hour diurnal distributions, day-of-week trends, and city safety rankings.
-- **`GET /api/model-info`**: Real-time inspection of feature lists, out-of-sample metrics, and leakage prevention status.
-- **`GET /api/health`**: Service operational health and model loading state.
-- **`POST /upload`**: Secure dataset upload with CSV schema validation (max 10MB, restricted to `.csv`).
+# Frontend (Vitest unit tests + Playwright E2E + Vite production build)
+cd frontend
+npm test
+npm run build
+npm run test:e2e   # requires backend on :5000 and frontend on :3000
+```
 
 ---
 
-## 🔒 Security & Privacy
+## Key API Endpoints
 
-- **Input Validation**: Strict type-checking and coordinate bounds enforcement ($-90 \le \text{lat} \le 90$, $-180 \le \text{lng} \le 180$).
-- **File Upload Security**: Enforces `secure_filename`, strictly restricts file extensions to `.csv`, caps file payloads at 10 MB, and validates CSV structure prior to persistence.
-- **Admin Access Protection**: Administrative endpoints and dataset updates require authorization passkeys (`X-Admin-Key`).
-- **Data Privacy**: No citizen PII is collected or persisted during risk prediction; coordinates are processed ephemerally.
+| Method | Endpoint | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/health`, `/api/data-sources`, `/api/pipeline-status` | Public | Operational status & source metadata |
+| `POST` | `/predict-crime` | Public (rate-limited) | Localized risk score, BallTree counts, factors, uncertainty, `Insufficient Data` refusal |
+| `GET` | `/api/predictions`, `/api/predictions/export` | Public (client-scoped) | Persistent lookup history & CSV export |
+| `GET` | `/api/search-location?q=` | Public | Indexed 144 localities + Nominatim place search |
+| `POST` | `/api/reverse-geocode`, `/api/local-crime-summary` | Public | Cached geocoding & multi-scale radius stats |
+| `POST` | `/api/safe-route` | Public | Deterministic OSRM / local geodesic hotspot-scored corridors |
+| `GET` | `/hotspots`, `/geofences` | Public | Dataset-backed 30 city hotspots & dynamic geofences |
+| `POST` | `/check-geofence-entry` | Public | Geofence collision & DB-backed alert throttling |
+| `POST` | `/emergency`, `/api/sos`, `/api/report-incident` | Public (rate-limited) | Verified station lookup, persistent SOS logging, anonymous reports |
+| `GET` | `/api/police-stations`, `/api/user-reports` | Public | Precinct directory & submitted reports |
+| `GET` | `/statistics`, `/api/statistics`, `/api/analytics`, `/api/analytics/export`, `/api/model-info` | Public | Real dataset analytics, CSV export, full ML benchmark JSON |
+| `GET/POST/DELETE` | `/api/saved-locations` | Public (client-scoped) | Favorite locations CRUD |
+| `GET` | `/api/ncrb/overview`, `/api/ncrb/states`, `/api/ncrb/districts`, `/api/ncrb/district/<s>/<d>`, `/api/ncrb/lookup`, `/api/ncrb/historical` | Public | Official NCRB records (2017–2022 & 2001–2014) + 2023 forecasts |
+| `GET` | `/api/ncrb/metrics`, `/api/ncrb/ensemble-report`, `/api/ncrb/export` | Public | Full Temporal-CV ensemble benchmarks, diversity matrices, CSV export |
+| `POST` | `/api/ncrb/predict` | Public (rate-limited) | Live hybrid ensemble what-if inference with base-model breakdown & latency |
+| `POST` | `/api/auth/login`, `/api/auth/logout`, `GET /api/auth/status`, `/api/auth/me` | Public / Session | Scrypt login, HttpOnly cookie session management |
+| `GET` | `/api/admin/overview`, `/api/admin/audit-logs` | Admin | Reports, SOS, uploads, and audit log viewer |
+| `PATCH` | `/api/admin/reports/<id>`, `/api/admin/sos/<id>` | Admin | Report moderation & SOS lifecycle status |
+| `POST` | `/upload` / `/api/upload` | Admin | Validated CSV ingestion (UTF-8, 10 MB cap, safe path) |
 
 ---
 
-## ⚖️ Ethical Governance Charter
+## Ethics & Privacy Charter
 
-**Prediction ≠ Accusation.** Crime predictions generated by this platform are probabilistic estimates derived from historical incident distributions and spatial proximity. They are intended solely for safety planning, situational awareness, and civic resource deployment. No individual or demographic group is singled out or profiled.
-
----
-
-## 👨‍💻 License & Author
-
-Developed for public safety advancement and responsible AI deployment. Released under the [MIT License](LICENSE).
-
+**Prediction does not equal accusation.** Risk estimates are probabilistic summaries of historical incident density for situational safety planning. No citizen PII is stored for risk queries, and no live police dispatch CAD webhook is attached — call **112** for active physical emergencies.

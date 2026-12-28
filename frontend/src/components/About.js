@@ -1,149 +1,90 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { CheckCircle2, ShieldAlert, XCircle } from 'lucide-react';
+import { Card, PageHeader } from './ui';
 
-const About = () => {
+export default function About() {
   return (
-    <div className="max-w-5xl mx-auto space-y-8 animate-fadeIn pb-12">
-      {/* Header */}
-      <div className="bg-slate-900 text-white rounded-xl p-6 sm:p-8 shadow-sm border border-slate-800">
-        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-900/60 border border-blue-700/50 text-blue-300 text-xs font-semibold mb-3">
-          <span className="w-2 h-2 rounded-full bg-blue-400"></span>
-          Platform Architecture & Governance Documentation
-        </div>
-        <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white">
-          About CrimeSafe AI Platform
-        </h1>
-        <p className="mt-2 text-slate-300 text-sm sm:text-base max-w-2xl leading-relaxed">
-          An advanced public-safety analytics platform engineered for statistical crime risk estimation, dynamic spatial geofencing, and rapid emergency dispatch coordination.
+    <article className="max-w-4xl space-y-6">
+      <PageHeader
+        title="Methodology, Data Provenance & Ethics"
+        description="Complete transparency into how CrimeSafe AI parses data, guards against leakage, quantifies uncertainty, and protects user privacy."
+      />
+
+      <Card padding="p-6" className="space-y-3">
+        <h2 className="text-lg font-bold text-ink">Responsible AI Charter</h2>
+        <p className="text-sm text-ink-secondary leading-relaxed max-w-[70ch]">
+          <strong className="text-ink">Prediction does not equal accusation.</strong> Risk estimates reflect historical incident concentrations and spatial proximity only. They exist for situational awareness, travel planning, and emergency preparedness — never to profile individuals, neighborhoods, or communities. Anonymous risk lookups store no personal identity.
         </p>
-      </div>
+      </Card>
 
-      {/* 3 Core Pillars */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="card-gov p-6 border-t-4 border-t-blue-600">
-          <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-xl mb-3">
-            🤖
-          </div>
-          <h2 className="text-base font-bold text-slate-900 mb-1">Leak-Free Machine Learning</h2>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Utilizes a calibrated Random Forest classifier trained exclusively on valid pre-crime spatio-temporal features. Excludes post-incident variables to prevent data leakage.
-          </p>
-        </div>
-
-        <div className="card-gov p-6 border-t-4 border-t-amber-500">
-          <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-xl mb-3">
-            🗺️
-          </div>
-          <h2 className="text-base font-bold text-slate-900 mb-1">Dynamic Geofenced Perimeters</h2>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Continuously monitors high-intensity crime clusters across major Indian cities with proactive entry detection, density scoring, and spatial proximity decay.
-          </p>
-        </div>
-
-        <div className="card-gov p-6 border-t-4 border-t-red-600">
-          <div className="w-10 h-10 rounded-lg bg-red-50 text-red-600 flex items-center justify-center text-xl mb-3">
-            🚨
-          </div>
-          <h2 className="text-base font-bold text-slate-900 mb-1">Emergency Dispatch Protocol</h2>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Sub-second nearest police precinct discovery with calculated distances, verified station direct telephone lines, and one-touch integration with India&apos;s 112 system.
-          </p>
-        </div>
-      </div>
-
-      {/* Feature Engineering & Data Leakage Prevention */}
-      <div className="card-gov p-6 sm:p-8 space-y-4">
-        <div className="border-b border-slate-100 pb-3">
-          <h2 className="text-lg font-bold text-slate-900">
-            Spatio-Temporal Feature Engineering vs Data Leakage
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <Card padding="p-5" className="space-y-3">
+          <h2 className="text-sm font-bold text-risk-low inline-flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4" /> Approved Pre-Crime Features (21)
           </h2>
-          <p className="text-xs text-slate-500">
-            Methodological safeguards ensuring realistic, honest, and reproducible predictive capability.
+          <ul className="text-xs text-ink-secondary space-y-1.5 list-disc list-inside leading-relaxed">
+            <li>Coordinates (<code className="font-mono">Latitude</code>, <code className="font-mono">Longitude</code>)</li>
+            <li>BallTree incident counts &amp; densities across 500m, 1km, 3km, and 5km (computed strictly inside each CV fold)</li>
+            <li>Cyclical sin/cos encodings for hour, weekday (<code className="font-mono">0=Mon</code>), and month</li>
+            <li>Weekend and late-night window flags</li>
+          </ul>
+        </Card>
+
+        <Card padding="p-5" className="space-y-3">
+          <h2 className="text-sm font-bold text-risk-high inline-flex items-center gap-2">
+            <XCircle className="w-4 h-4" /> Strictly Excluded Leakage Fields
+          </h2>
+          <ul className="text-xs text-ink-secondary space-y-1.5 list-disc list-inside leading-relaxed">
+            <li><code className="font-mono">Police Deployed</code> &amp; <code className="font-mono">Case Closed</code> / <code className="font-mono">Date Case Closed</code></li>
+            <li><code className="font-mono">Weapon Used</code>, <code className="font-mono">Victim Age</code>, <code className="font-mono">Victim Gender</code></li>
+            <li><code className="font-mono">Crime Description</code>, <code className="font-mono">Crime Domain</code>, <code className="font-mono">Crime Code</code></li>
+            <li>Synthetic Dehradun extension rows excluded from validation metrics</li>
+          </ul>
+        </Card>
+      </div>
+
+      <Card padding="p-6" className="space-y-3">
+        <h2 className="text-lg font-bold text-ink inline-flex items-center gap-2">
+          <ShieldAlert className="w-5 h-5 text-risk-med" /> Dataset Audit &amp; Known Limitations
+        </h2>
+        <div className="text-sm text-ink-secondary space-y-2.5 leading-relaxed max-w-[70ch]">
+          <p>
+            The base dataset (<code className="font-mono text-xs">crime_dataset_india.csv</code>, 40,160 rows, 29 cities) is a synthetic benchmark spanning <strong>2020-01-01 to 2024-07-31</strong> with one record per hour. Chi-square tests confirm uniform distributions across crime descriptions (p = 0.93), hour of day (p = 0.35), and day of week (p = 1.00).
+          </p>
+          <p>
+            During the rebuild, we fixed a legacy date-parsing defect where <code className="font-mono text-xs">%d-%m-%Y</code> silently coerced <strong>24,320 rows (60.6%)</strong> to 2022-01-01, and replaced the biased 9-category Dehradun extension with an unbiased 820-row sample flagged <code className="font-mono text-xs">is_synthetic_extension=1</code>.
+          </p>
+          <p>
+            Spatial coordinates are synthetically dispersed (σ ≈ 550 m) around verified Indian municipal locality centroids because the source CSV records city names only. All station contacts are seeded from public police directories, and no live police CAD dispatch webhook is connected — dialing <strong>112</strong> is required for active physical dispatch.
           </p>
         </div>
+      </Card>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-          <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-lg space-y-2">
-            <h3 className="text-xs font-bold text-emerald-900 uppercase tracking-wider flex items-center gap-1.5">
-              <span>✅</span> Approved Pre-Crime Features (Inference Inputs)
-            </h3>
-            <ul className="text-xs text-emerald-950 space-y-1.5 list-disc list-inside">
-              <li><strong>Spatial Coordinates:</strong> Latitude, Longitude, and City encoding.</li>
-              <li><strong>Cyclical Time Transforms:</strong> Sine and cosine harmonic transforms for Hour (0-23), Day of Week (0-6), and Month (1-12).</li>
-              <li><strong>Temporal Vulnerability Flags:</strong> Late-night window indicators and weekend markers.</li>
-              <li><strong>Hotspot Proximity:</strong> Geodesic distance (Haversine) to nearest high-intensity historical crime clusters.</li>
-              <li><strong>Multi-Scale Spatial Density:</strong> Local historical incidents across 500m, 1km, 3km, and 5km radii.</li>
-            </ul>
+      <Card padding="p-6" className="space-y-3">
+        <h2 className="text-lg font-bold text-ink">Architecture Summary</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-ink-secondary">
+          <div className="p-3.5 rounded-md bg-canvas border border-line">
+            <p className="font-bold text-ink mb-1">Frontend</p>
+            <p>React 18, React Router v6, Tailwind CSS token themes (Light / Night Watch), Leaflet + OpenStreetMap basemaps, Chart.js 4, Lucide icons.</p>
           </div>
-
-          <div className="p-4 bg-red-50/70 border border-red-200 rounded-lg space-y-2">
-            <h3 className="text-xs font-bold text-red-900 uppercase tracking-wider flex items-center gap-1.5">
-              <span>🚫</span> Strictly Excluded Post-Crime Leakage Variables
-            </h3>
-            <ul className="text-xs text-red-950 space-y-1.5 list-disc list-inside">
-              <li><strong>Police Deployed:</strong> Only known after units respond to a report.</li>
-              <li><strong>Case Closed &amp; Date Closed:</strong> Outcome of lengthy legal proceedings.</li>
-              <li><strong>Weapon Used / Recovered:</strong> Determined solely upon crime scene investigation.</li>
-              <li><strong>Victim Age &amp; Gender:</strong> Identified only after an incident occurs.</li>
-              <li><strong>Crime Description:</strong> Direct proxy for target label; causes 99.9% false accuracy if uncleaned.</li>
-            </ul>
+          <div className="p-3.5 rounded-md bg-canvas border border-line">
+            <p className="font-bold text-ink mb-1">Backend API</p>
+            <p>Flask 3.1 Blueprints, SQLAlchemy 2.0 (SQLite local / PostgreSQL-ready), scrypt session auth, sliding-window rate limiting, deterministic geodesic routing.</p>
+          </div>
+          <div className="p-3.5 rounded-md bg-canvas border border-line">
+            <p className="font-bold text-ink mb-1">ML Pipeline</p>
+            <p>Scikit-Learn + XGBoost benchmark suite, CalibratedClassifierCV, leak-free BallTree splits, dual-task violent-share + daily city volume evaluation.</p>
           </div>
         </div>
-      </div>
+      </Card>
 
-      {/* System Architecture */}
-      <div className="card-gov p-6 sm:p-8 space-y-4">
-        <h2 className="text-lg font-bold text-slate-900 pb-2 border-b border-slate-100">
-          Full-Stack Technology Stack
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
-          <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-            <p className="text-xs font-bold text-slate-900 mb-1">Frontend Layer</p>
-            <p className="text-xs text-slate-600">
-              React 18 SPA, React Router v6, Tailwind CSS GovTech Design System, React-Leaflet interactive cartography, Chart.js 4 visual intelligence.
-            </p>
-          </div>
-          <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-            <p className="text-xs font-bold text-slate-900 mb-1">Backend REST API</p>
-            <p className="text-xs text-slate-600">
-              Python 3.11, Flask application server, secure multipart file streaming, Haversine geospatial proximity math, Shapely polygon collision detection.
-            </p>
-          </div>
-          <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-            <p className="text-xs font-bold text-slate-900 mb-1">Machine Learning</p>
-            <p className="text-xs text-slate-600">
-              Scikit-Learn CalibratedClassifierCV, 100-estimator RandomForestClassifier, Stratified split validation, Sigmoid calibration, Joblib persistence.
-            </p>
-          </div>
-        </div>
+      <div className="flex flex-wrap gap-4 text-xs font-semibold text-accent">
+        <Link to="/" className="hover:underline">Operations Overview</Link>
+        <Link to="/predict" className="hover:underline">Risk Prediction</Link>
+        <Link to="/analytics" className="hover:underline">ML Benchmarks</Link>
+        <Link to="/emergency" className="hover:underline">Emergency 112</Link>
       </div>
-
-      {/* Responsible AI Notice */}
-      <div className="p-6 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
-        <h2 className="text-sm font-bold text-amber-900 uppercase tracking-wider flex items-center gap-2">
-          <span>⚖️</span> Responsible AI &amp; Ethical Governance Charter
-        </h2>
-        <p className="text-xs text-amber-950 leading-relaxed">
-          <strong>Prediction ≠ Accusation:</strong> The predictions and visualizations presented in this system reflect statistical correlations within historical datasets for the sole purpose of public awareness, situational preparedness, and civic resource allocation. No individual, community, or demographic group is singled out, profiled, or presumed guilty. User geolocation queries are processed locally and anonymized in flight.
-        </p>
-      </div>
-
-      {/* Quick Links */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200">
-        <div className="text-xs text-slate-500">
-          AI-Based Crime Prediction and Emergency Response System • Version 2.0
-        </div>
-        <div className="flex items-center gap-4 text-xs font-semibold text-blue-600">
-          <Link to="/" className="hover:underline">Dashboard</Link>
-          <Link to="/predict" className="hover:underline">Prediction</Link>
-          <Link to="/heatmap" className="hover:underline">Heatmap</Link>
-          <Link to="/emergency" className="hover:underline">Emergency</Link>
-          <Link to="/analytics" className="hover:underline">Analytics</Link>
-          <Link to="/admin" className="hover:underline">Admin</Link>
-        </div>
-      </div>
-    </div>
+    </article>
   );
-};
-
-export default About;
+}

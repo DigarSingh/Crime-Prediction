@@ -12,19 +12,33 @@ ENV/
 dist/
 build/
 *.log
+*.db
+*.db-shm
+*.db-wal
+.pytest_cache/
+.ruff_cache/
 
 # Models and data
 models/*.pkl
+backend/models/*.pkl
 uploads/*.csv
+backend/uploads/*.csv
 data/raw/*.csv
 data/processed/*.csv
+DataSets/
 
-# Environment variables
+# Environment variables & secrets
 .env
+backend/.env
+frontend/.env
 
 # Frontend
 node_modules/
 build/
+frontend/dist/
+frontend/build/
+frontend/test-results/
+frontend/playwright-report/
 .DS_Store
 .env.local
 .env.development.local
@@ -35,6 +49,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Local review / generated knowledge graph caches
+.impeccable/review/
+graphify-out/
+
 # IDE
 .vscode/
 .idea/
@@ -44,4 +62,3 @@ yarn-error.log*
 
 # OS
 Thumbs.db
-.DS_Store

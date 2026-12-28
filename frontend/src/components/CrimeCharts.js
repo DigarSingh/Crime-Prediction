@@ -1,17 +1,19 @@
 import React from 'react';
 import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
+  ArcElement,
   BarElement,
+  CategoryScale,
+  Chart as ChartJS,
+  Filler,
+  Legend,
+  LinearScale,
   LineElement,
   PointElement,
-  ArcElement,
   Title,
   Tooltip,
-  Legend,
 } from 'chart.js';
-import { Bar, Line, Pie } from 'react-chartjs-2';
+import { Bar, Doughnut, Line } from 'react-chartjs-2';
+import { useTheme } from '../context/ThemeContext';
 
 ChartJS.register(
   CategoryScale,
@@ -22,93 +24,94 @@ ChartJS.register(
   ArcElement,
   Title,
   Tooltip,
-  Legend
+  Legend,
+  Filler
 );
 
-const CrimeCharts = ({ data, type = 'bar' }) => {
+export function useChartTheme() {
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
+  return {
+    text: isDark ? '#b1c0ca' : '#3f525c',
+    muted: isDark ? '#8ea0ac' : '#5b6f7a',
+    grid: isDark ? '#243440' : '#e2e8ea',
+    surface: isDark ? '#121c24' : '#ffffff',
+    accent: isDark ? '#4aa3c4' : '#175c76',
+    palette: isDark
+      ? ['#f06a56', '#4aa3c4', '#44ba99', '#e6a844', '#8fa4b2']
+      : ['#be3422', '#175c76', '#186954', '#a9660e', '#5b6f7a'],
+  };
+}
+
+export default function CrimeCharts({ data, type = 'bar', ariaLabel = 'Crime distribution chart' }) {
+  const ct = useChartTheme();
   if (!data || Object.keys(data).length === 0) {
-    return (
-      <div className="flex justify-center items-center h-64 text-gray-500">
-        No data available
-      </div>
-    );
+    return <div className="flex items-center justify-center h-60 text-xs text-ink-muted">No chart data available</div>;
   }
 
-  const labels = Object.keys(data).slice(0, 10); // Top 10
+  const labels = Object.keys(data).slice(0, 10);
   const values = Object.values(data).slice(0, 10);
 
   const chartData = {
-    labels: labels,
+    labels,
     datasets: [
       {
-        label: 'Count',
+        label: 'Records',
         data: values,
-        backgroundColor: type === 'pie' 
-          ? [
-              'rgba(255, 99, 132, 0.6)',
-              'rgba(54, 162, 235, 0.6)',
-              'rgba(255, 206, 86, 0.6)',
-              'rgba(75, 192, 192, 0.6)',
-              'rgba(153, 102, 255, 0.6)',
-              'rgba(255, 159, 64, 0.6)',
-              'rgba(199, 199, 199, 0.6)',
-              'rgba(83, 102, 255, 0.6)',
-              'rgba(255, 99, 255, 0.6)',
-              'rgba(99, 255, 132, 0.6)',
-            ]
-          : 'rgba(30, 64, 175, 0.6)',
-        borderColor: type === 'pie'
-          ? [
-              'rgba(255, 99, 132, 1)',
-              'rgba(54, 162, 235, 1)',
-              'rgba(255, 206, 86, 1)',
-              'rgba(75, 192, 192, 1)',
-              'rgba(153, 102, 255, 1)',
-              'rgba(255, 159, 64, 1)',
-              'rgba(199, 199, 199, 1)',
-              'rgba(83, 102, 255, 1)',
-              'rgba(255, 99, 255, 1)',
-              'rgba(99, 255, 132, 1)',
-            ]
-          : 'rgba(30, 64, 175, 1)',
-        borderWidth: 1,
+        backgroundColor: type === 'doughnut' ? ct.palette.slice(0, labels.length) : ct.accent,
+        borderColor: type === 'doughnut' ? ct.surface : ct.accent,
+        borderWidth: type === 'doughnut' ? 2 : 0,
+        borderRadius: type === 'bar' ? 4 : 0,
+        tension: 0.3,
+        fill: type === 'line',
       },
     ],
   };
 
   const options = {
     responsive: true,
-    maintainAspectRatio: true,
+    maintainAspectRatio: false,
+    animation: false,
+    layout: { padding: { left: 8, right: 4, top: 4, bottom: 0 } },
     plugins: {
       legend: {
-        position: type === 'pie' ? 'right' : 'top',
-        display: type === 'pie',
+        display: type === 'doughnut',
+        position: 'bottom',
+        labels: { color: ct.text, boxWidth: 10, font: { family: 'Public Sans', size: 11 } },
       },
-      title: {
-        display: false,
+      tooltip: {
+        backgroundColor: ct.surface,
+        titleColor: ct.text,
+        bodyColor: ct.text,
+        borderColor: ct.grid,
+        borderWidth: 1,
       },
     },
-    scales: type !== 'pie' ? {
-      y: {
-        beginAtZero: true,
-      },
-    } : undefined,
+    scales:
+      type === 'doughnut'
+        ? undefined
+        : {
+            x: {
+              grid: { display: false },
+              ticks: { color: ct.muted, font: { family: 'Public Sans', size: 10 } },
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: ct.grid },
+              ticks: { color: ct.muted, padding: 6, font: { family: 'Public Sans', size: 10 } },
+            },
+          },
   };
 
-  const renderChart = () => {
-    switch (type) {
-      case 'bar':
-        return <Bar data={chartData} options={options} />;
-      case 'line':
-        return <Line data={chartData} options={options} />;
-      case 'pie':
-        return <Pie data={chartData} options={options} />;
-      default:
-        return <Bar data={chartData} options={options} />;
-    }
-  };
-
-  return <div className="h-64">{renderChart()}</div>;
-};
-
-export default CrimeCharts;
+  return (
+    <div className="h-60 w-full" role="img" aria-label={ariaLabel}>
+      {type === 'doughnut' ? (
+        <Doughnut data={chartData} options={options} />
+      ) : type === 'line' ? (
+        <Line data={chartData} options={options} />
+      ) : (
+        <Bar data={chartData} options={options} />
+      )}
+    </div>
+  );
+}

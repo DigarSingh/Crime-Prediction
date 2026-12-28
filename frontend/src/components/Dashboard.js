@@ -1,275 +1,291 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import axios from 'axios';
-import CrimeHeatmap from './CrimeHeatmap';
+import {
+  ArrowRight,
+  Compass,
+  FileWarning,
+  Map as MapIcon,
+  PhoneCall,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
+import { api, extractErrorMessage } from '../api/client';
+import { formatNumber, formatTimestamp } from '../utils/format';
 import CrimeCharts from './CrimeCharts';
+import CrimeHeatmap from './CrimeHeatmap';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  Skeleton,
+  StatCell,
+} from './ui';
 
-const API_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000';
-
-const Dashboard = () => {
-  const [statistics, setStatistics] = useState(null);
+export default function Dashboard() {
+  const [stats, setStats] = useState(null);
+  const [extStats, setExtStats] = useState(null);
   const [modelInfo, setModelInfo] = useState(null);
+  const [ncrbSummary, setNcrbSummary] = useState(null);
+  const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    loadDashboardData();
-  }, []);
-
-  const loadDashboardData = async () => {
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      setLoading(true);
-      const [statsRes, modelRes] = await Promise.all([
-        axios.get(`${API_URL}/statistics`).catch(() => null),
-        axios.get(`${API_URL}/api/model-info`).catch(() => null),
+      const [statsRes, extRes, modelRes, repRes, ncrbRes] = await Promise.all([
+        api.get('/statistics'),
+        api.get('/api/statistics'),
+        api.get('/api/model-info'),
+        api.get('/api/user-reports?limit=5'),
+        api.get('/api/ncrb/overview').catch(() => null),
       ]);
-
-      if (statsRes?.data?.statistics) {
-        setStatistics(statsRes.data.statistics);
-      }
-      if (modelRes?.data) {
-        setModelInfo(modelRes.data);
-      }
-      setError(null);
+      setStats(statsRes.data?.statistics || null);
+      setExtStats(extRes.data?.statistics || null);
+      setModelInfo(modelRes.data || null);
+      setReports(repRes.data?.reports || []);
+      setNcrbSummary(ncrbRes?.data || null);
     } catch (err) {
-      console.error('Error loading dashboard data:', err);
-      setError('Unable to reach backend services. Please ensure the API is running.');
+      setError(extractErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[400px]">
-        <div className="spinner mb-4"></div>
-        <p className="text-sm font-medium text-slate-500">Initializing Public Safety Operations Center...</p>
-      </div>
-    );
-  }
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const holdout = modelInfo?.metrics?.temporal_holdout;
 
   return (
-    <div className="space-y-6 animate-fadeIn pb-12">
-      {/* Top Banner / Hero */}
-      <div className="bg-slate-900 text-white rounded-xl p-6 sm:p-8 shadow-sm border border-slate-800">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-900/60 border border-blue-700/50 text-blue-300 text-xs font-semibold mb-3">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              Live Operational Readiness • v2.0
-            </div>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white">
-              AI-Based Crime Prediction & Emergency Response
-            </h1>
-            <p className="mt-2 text-slate-300 text-sm sm:text-base max-w-2xl leading-relaxed">
-              Empowering law enforcement and citizens with verified spatio-temporal risk modeling, dynamic geofencing, and sub-second emergency response coordination.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
+    <div className="space-y-6">
+      <PageHeader
+        title="Operations Overview"
+        description="Live summary of indexed incident records, spatial geofences, emergency readiness, and transparent model diagnostics across Indian jurisdictions."
+        actions={
+          <>
+            <Button variant="secondary" size="sm" onClick={loadData} disabled={loading}>
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
             <Link
               to="/predict"
-              className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm transition-all text-center flex items-center gap-2"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#175c76] hover:bg-[#11475c] text-white text-sm font-semibold transition-colors"
             >
-              <span>🔮</span> Run Risk Prediction
+              <Compass className="w-4 h-4" />
+              Run Risk Check
             </Link>
             <Link
               to="/emergency"
-              className="px-4 py-2.5 bg-red-600 hover:bg-red-500 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm transition-all text-center flex items-center gap-2"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#be3422] hover:bg-[#9f291a] text-white text-sm font-semibold transition-colors"
             >
-              <span>🆘</span> Emergency SOS
+              <PhoneCall className="w-4 h-4" />
+              Emergency 112
             </Link>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      {error && (
-        <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm flex items-center gap-2">
-          <span>⚠️</span> {error}
-        </div>
-      )}
+      {error && <ErrorState message={error} onRetry={loadData} />}
 
-      {/* KPI Cards Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="card-gov p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Historical Crimes</p>
-            <span className="text-lg">📁</span>
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold text-slate-900 mt-2">
-            {statistics?.total_crimes?.toLocaleString() || '40,160'}
-          </p>
-          <p className="text-xs text-slate-500 mt-1">Multi-city official records</p>
-        </div>
-
-        <div className="card-gov p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Geofences</p>
-            <span className="text-lg">🗺️</span>
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold text-amber-600 mt-2">
-            {statistics?.high_risk_zones || '10'}
-          </p>
-          <p className="text-xs text-slate-500 mt-1">Dynamic high-risk perimeters</p>
-        </div>
-
-        <div className="card-gov p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Case Clearance Rate</p>
-            <span className="text-lg">🛡️</span>
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold text-emerald-600 mt-2">
-            49.9%
-          </p>
-          <p className="text-xs text-slate-500 mt-1">Historical resolution metric</p>
-        </div>
-
-        <div className="card-gov p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">ML Model Engine</p>
-            <span className="text-lg">⚙️</span>
-          </div>
-          <p className="text-lg sm:text-xl font-bold text-blue-700 mt-2 truncate">
-            {modelInfo?.status || 'Loaded & Calibrated'}
-          </p>
-          <p className="text-xs text-slate-500 mt-1">
-            {modelInfo?.feature_count || 16} Pre-crime features
-          </p>
-        </div>
-      </div>
-
-      {/* Quick Navigation Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Link
-          to="/predict"
-          className="card-gov p-4 hover:border-blue-300 transition-all group cursor-pointer block"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-lg group-hover:bg-blue-600 group-hover:text-white transition-colors">
-              📍
+      {/* Ruled KPI Strip */}
+      <section aria-label="Key platform metrics" className="border border-line rounded-lg overflow-hidden shadow-plane bg-line grid grid-cols-2 lg:grid-cols-4 gap-px">
+        {loading ? (
+          Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="bg-surface p-5 space-y-3">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-7 w-20" />
+              <Skeleton className="h-3 w-32" />
             </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                Crime Risk Prediction
-              </h3>
-              <p className="text-xs text-slate-500">Estimate spatio-temporal risk score</p>
-            </div>
-          </div>
-        </Link>
+          ))
+        ) : (
+          <>
+            <StatCell
+              label="Indexed Incident Records"
+              value={formatNumber(stats?.total_crimes)}
+              detail={`${formatNumber(stats?.raw_crimes)} base + ${formatNumber(stats?.synthetic_extension_crimes)} Dehradun ext.`}
+            />
+            <StatCell
+              label="Monitored Geofences"
+              value={formatNumber(stats?.high_risk_zones)}
+              tone="med"
+              detail={`${stats?.cities_count ?? 0} cities · ${stats?.reporting_period || '2020 - 2024'}`}
+            />
+            <StatCell
+              label="Historical Clearance"
+              value={stats?.clearance_rate_pct != null ? `${stats.clearance_rate_pct.toFixed(1)}%` : '—'}
+              tone="low"
+              detail="Computed from Case Closed field"
+            />
+            <StatCell
+              label="NCRB ML Accuracy"
+              value={
+                ncrbSummary?.model_summary?.tier_accuracy != null
+                  ? `${(ncrbSummary.model_summary.tier_accuracy * 100).toFixed(1)}%`
+                  : holdout?.roc_auc != null
+                  ? `AUC ${holdout.roc_auc.toFixed(3)}`
+                  : 'Offline'
+              }
+              tone="accent"
+              detail={
+                ncrbSummary?.model_summary?.r2_log != null
+                  ? `R² ${ncrbSummary.model_summary.r2_log.toFixed(3)} · ${ncrbSummary.summary?.districts_count ?? 0} real districts`
+                  : `${modelInfo?.feature_count ?? 0} pre-crime features`
+              }
+            />
+          </>
+        )}
+      </section>
 
-        <Link
-          to="/heatmap"
-          className="card-gov p-4 hover:border-amber-300 transition-all group cursor-pointer block"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-lg group-hover:bg-amber-600 group-hover:text-white transition-colors">
-              🗺️
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 group-hover:text-amber-600 transition-colors">
-                Interactive Heatmap
-              </h3>
-              <p className="text-xs text-slate-500">Explore crime density hotspots</p>
-            </div>
-          </div>
-        </Link>
-
-        <Link
-          to="/emergency"
-          className="card-gov p-4 hover:border-red-300 transition-all group cursor-pointer block"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-red-50 text-red-600 flex items-center justify-center font-bold text-lg group-hover:bg-red-600 group-hover:text-white transition-colors">
-              🚨
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 group-hover:text-red-600 transition-colors">
-                Emergency Dispatch
-              </h3>
-              <p className="text-xs text-slate-500">Nearest police stations & contacts</p>
-            </div>
-          </div>
-        </Link>
-
-        <Link
-          to="/analytics"
-          className="card-gov p-4 hover:border-purple-300 transition-all group cursor-pointer block"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center font-bold text-lg group-hover:bg-purple-600 group-hover:text-white transition-colors">
-              📊
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 group-hover:text-purple-600 transition-colors">
-                Incident Analytics
-              </h3>
-              <p className="text-xs text-slate-500">Diurnal trends & diagnostics</p>
-            </div>
-          </div>
-        </Link>
-      </div>
-
-      {/* Main Content Split: Hotspot Map Preview & Crime Distribution */}
+      {/* Main Split: Spatial Map Preview & Category Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Heatmap Preview */}
-        <div className="lg:col-span-2 card-gov p-6">
-          <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
+        <Card className="lg:col-span-2 flex flex-col gap-4" padding="p-5">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-slate-900">National Crime Hotspots & Surveillance Zones</h2>
-              <p className="text-xs text-slate-500">Live spatial monitoring across major Indian metropolitan centers</p>
+              <h2 className="text-base font-bold text-ink">National Crime Hotspot Distribution</h2>
+              <p className="text-xs text-ink-secondary mt-0.5">
+                Circle area and color scale with empirical city record count (click any node to inspect).
+              </p>
             </div>
             <Link
               to="/heatmap"
-              className="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline whitespace-nowrap"
             >
-              Full Screen Map →
+              Full Map
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
-          <div className="h-80 w-full overflow-hidden rounded-lg">
+          <div className="h-[340px] rounded-md overflow-hidden border border-line">
             <CrimeHeatmap />
           </div>
-        </div>
+        </Card>
 
-        {/* Crime Type Distribution */}
-        <div className="card-gov p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
+        <Card className="flex flex-col justify-between gap-4" padding="p-5">
+          <div className="space-y-4">
+            <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold text-slate-900">Primary Incident Types</h2>
-                <p className="text-xs text-slate-500">Major crime classifications</p>
+                <h2 className="text-base font-bold text-ink">Offense Categories</h2>
+                <p className="text-xs text-ink-secondary mt-0.5">Normalized from source records</p>
               </div>
-              <span className="badge-pill bg-slate-100 text-slate-600 text-xs">NCRB Aligned</span>
+              <Badge tone="neutral">Live CSV</Badge>
             </div>
-            <div className="h-64">
-              <CrimeCharts data={statistics?.crime_types} type="bar" />
-            </div>
+            {loading ? (
+              <Skeleton className="h-60 w-full" />
+            ) : (
+              <CrimeCharts
+                data={stats?.crime_types}
+                type="bar"
+                ariaLabel="Bar chart of crime records by normalized offense category"
+              />
+            )}
           </div>
           <Link
             to="/analytics"
-            className="mt-4 block text-center py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200 transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 w-full py-2 text-xs font-semibold rounded-md border border-line-strong bg-canvas hover:bg-subtle text-ink transition-colors"
           >
-            Explore Complete Analytics & Trends →
+            Inspect Full Analytics &amp; ML Benchmarks
+            <ArrowRight className="w-3.5 h-3.5" />
           </Link>
-        </div>
+        </Card>
       </div>
 
-      {/* Ethics and Safety Notice */}
-      <div className="bg-slate-100 border border-slate-300 rounded-lg p-4 text-xs text-slate-600 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span className="text-base">⚖️</span>
-          <span>
-            <strong>Responsible AI Notice:</strong> Crime predictions represent statistical probability estimates based on historical patterns to assist with public safety planning. Prediction does not constitute legal proof or accusation.
-          </span>
-        </div>
-        <Link
-          to="/about"
-          className="text-blue-600 hover:underline font-semibold whitespace-nowrap"
-        >
-          Read Policy & Ethics
-        </Link>
+      {/* Bottom Split: Community Reports & Quick Operational Workflows */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="lg:col-span-2 space-y-4" padding="p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-ink">Recent Community Incident Reports</h2>
+              <p className="text-xs text-ink-secondary mt-0.5">
+                {extStats?.realtime_data?.user_reports ?? reports.length} {(extStats?.realtime_data?.user_reports ?? reports.length) === 1 ? 'report' : 'reports'} persisted ·{' '}
+                {extStats?.realtime_data?.predictions_logged ?? 0} {(extStats?.realtime_data?.predictions_logged ?? 0) === 1 ? 'lookup' : 'lookups'} logged ·{' '}
+                {extStats?.realtime_data?.active_sos_alerts ?? 0} active SOS
+              </p>
+            </div>
+            <Link to="/emergency" className="text-xs font-semibold text-accent hover:underline whitespace-nowrap">
+              Submit Report
+            </Link>
+          </div>
+
+          {reports.length === 0 ? (
+            <EmptyState
+              icon={FileWarning}
+              title="No community reports submitted yet"
+              description="Anonymous citizen safety reports filed from the Emergency page appear here for situational awareness and admin review."
+              action={
+                <Link
+                  to="/emergency"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-line-strong bg-surface hover:bg-subtle text-ink"
+                >
+                  Open Report Form
+                </Link>
+              }
+            />
+          ) : (
+            <div className="overflow-x-auto border border-line rounded-md">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-subtle text-ink-secondary font-semibold border-b border-line">
+                  <tr>
+                    <th className="py-2.5 px-3">Type</th>
+                    <th className="py-2.5 px-3">Area</th>
+                    <th className="py-2.5 px-3">Severity</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3 text-right">Time</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {reports.map((r) => (
+                    <tr key={r.id} className="hover:bg-canvas/70">
+                      <td className="py-2.5 px-3 font-semibold text-ink">{r.incident_type}</td>
+                      <td className="py-2.5 px-3 text-ink-secondary">{r.locality || r.city || '—'}</td>
+                      <td className="py-2.5 px-3">
+                        <Badge tone={r.severity === 'HIGH' || r.severity === 'CRITICAL' ? 'high' : r.severity === 'LOW' ? 'low' : 'med'}>
+                          {r.severity}
+                        </Badge>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <Badge tone={r.verified ? 'low' : 'neutral'}>{r.status}</Badge>
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-ink-muted whitespace-nowrap">
+                        {formatTimestamp(r.timestamp)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        <Card className="space-y-3" padding="p-5">
+          <h2 className="text-base font-bold text-ink">Statistical Transparency</h2>
+          <p className="text-xs text-ink-secondary leading-relaxed">
+            This platform reports evaluated out-of-sample metrics without inflation. Because the underlying benchmark CSV assigns crime categories and timestamps uniformly, violent-share classification sits near baseline (ROC-AUC ~0.49), while daily city incident volume forecasting captures real geographic signal (R² ~0.43).
+          </p>
+          <div className="pt-2 space-y-2 border-t border-line">
+            <Link to="/ncrb" className="flex items-center justify-between py-2 px-3 rounded-md bg-accent-soft/60 hover:bg-accent-soft border border-accent/30 text-xs font-semibold text-ink transition-colors">
+              <span className="inline-flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-accent" /> Open NCRB District ML Forecasts</span>
+              <ArrowRight className="w-3.5 h-3.5 text-accent" />
+            </Link>
+            <Link to="/predict" className="flex items-center justify-between py-2 px-3 rounded-md bg-canvas hover:bg-subtle border border-line text-xs font-semibold text-ink transition-colors">
+              <span className="inline-flex items-center gap-2"><Compass className="w-4 h-4 text-accent" /> Check Neighborhood Risk</span>
+              <ArrowRight className="w-3.5 h-3.5 text-ink-muted" />
+            </Link>
+            <Link to="/heatmap" className="flex items-center justify-between py-2 px-3 rounded-md bg-canvas hover:bg-subtle border border-line text-xs font-semibold text-ink transition-colors">
+              <span className="inline-flex items-center gap-2"><MapIcon className="w-4 h-4 text-accent" /> Explore Geofence Layers</span>
+              <ArrowRight className="w-3.5 h-3.5 text-ink-muted" />
+            </Link>
+            <Link to="/about" className="flex items-center justify-between py-2 px-3 rounded-md bg-canvas hover:bg-subtle border border-line text-xs font-semibold text-ink transition-colors">
+              <span className="inline-flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-risk-low" /> Read Responsible AI Charter</span>
+              <ArrowRight className="w-3.5 h-3.5 text-ink-muted" />
+            </Link>
+          </div>
+        </Card>
       </div>
     </div>
   );
-};
-
-export default Dashboard;
+}

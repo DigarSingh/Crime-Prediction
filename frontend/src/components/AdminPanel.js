@@ -1,342 +1,401 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Download,
+  Lock,
+  LogOut,
+  RefreshCw,
+  ShieldCheck,
+  Upload,
+  XCircle,
+} from 'lucide-react';
+import { api, extractErrorMessage } from '../api/client';
+import { useToast } from '../context/ToastContext';
+import { downloadBlob } from '../utils/export';
+import { formatNumber, formatTimestamp } from '../utils/format';
+import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton, StatCell } from './ui';
 
-const API_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000';
+export default function AdminPanel() {
+  const { notify } = useToast();
+  const [authState, setAuthState] = useState({ loading: true, configured: true, authenticated: false, user: null });
+  const [username, setUsername] = useState('admin');
+  const [password, setPassword] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginError, setLoginError] = useState(null);
 
-const AdminPanel = () => {
-  const [authenticated, setAuthenticated] = useState(false);
-  const [adminKey, setAdminKey] = useState('');
-  const [authError, setAuthError] = useState('');
+  const [overview, setOverview] = useState(null);
+  const [modelInfo, setModelInfo] = useState(null);
+  const [health, setHealth] = useState(null);
+  const [dataLoading, setDataLoading] = useState(false);
 
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState(null);
   const [uploadError, setUploadError] = useState(null);
 
-  const [modelInfo, setModelInfo] = useState(null);
-  const [healthStatus, setHealthStatus] = useState(null);
-
-  useEffect(() => {
-    // If previously authorized in session
-    const stored = sessionStorage.getItem('crimesafe_admin_auth');
-    if (stored === 'true') {
-      setAuthenticated(true);
-      fetchSystemMetadata();
+  const checkSession = useCallback(async () => {
+    try {
+      const res = await api.get('/api/auth/status');
+      setAuthState({
+        loading: false,
+        configured: Boolean(res.data?.configured),
+        authenticated: Boolean(res.data?.authenticated),
+        user: res.data?.user || null,
+      });
+    } catch {
+      setAuthState({ loading: false, configured: false, authenticated: false, user: null });
     }
   }, []);
 
-  const handleLogin = (e) => {
-    e.preventDefault();
-    if (adminKey === 'crimesafe-admin-secret-2026' || adminKey === 'admin123') {
-      setAuthenticated(true);
-      setAuthError('');
-      sessionStorage.setItem('crimesafe_admin_auth', 'true');
-      fetchSystemMetadata();
-    } else {
-      setAuthError('Invalid Admin Passkey. Please enter the authorized secret.');
-    }
-  };
-
-  const handleLogout = () => {
-    setAuthenticated(false);
-    sessionStorage.removeItem('crimesafe_admin_auth');
-  };
-
-  const fetchSystemMetadata = async () => {
+  const loadOverview = useCallback(async () => {
+    setDataLoading(true);
     try {
-      const [modelRes, healthRes] = await Promise.all([
-        axios.get(`${API_URL}/api/model-info`).catch(() => null),
-        axios.get(`${API_URL}/api/health`).catch(() => null)
+      const [ov, mi, hl] = await Promise.all([
+        api.get('/api/admin/overview'),
+        api.get('/api/model-info'),
+        api.get('/api/health'),
       ]);
-      if (modelRes?.data) setModelInfo(modelRes.data);
-      if (healthRes?.data) setHealthStatus(healthRes.data);
+      setOverview(ov.data || null);
+      setModelInfo(mi.data || null);
+      setHealth(hl.data || null);
     } catch (err) {
-      console.error('Error loading metadata:', err);
+      if (err?.response?.status === 401) {
+        setAuthState((prev) => ({ ...prev, authenticated: false, user: null }));
+      } else {
+        notify(extractErrorMessage(err), 'error');
+      }
+    } finally {
+      setDataLoading(false);
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    checkSession();
+  }, [checkSession]);
+
+  useEffect(() => {
+    if (authState.authenticated) loadOverview();
+  }, [authState.authenticated, loadOverview]);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLoginLoading(true);
+    setLoginError(null);
+    try {
+      const res = await api.post('/api/auth/login', { username, password });
+      setPassword('');
+      setAuthState({ loading: false, configured: true, authenticated: true, user: res.data?.user || { username } });
+      notify('Signed in to Admin Console.', 'success');
+    } catch (err) {
+      setLoginError(extractErrorMessage(err, 'Invalid credentials.'));
+    } finally {
+      setLoginLoading(false);
     }
   };
 
-  const handleFileChange = (e) => {
-    const selected = e.target.files[0];
-    if (selected) {
-      if (!selected.name.endsWith('.csv')) {
-        setUploadError('Invalid file type: Please select a CSV file.');
-        setFile(null);
-        return;
-      }
-      setFile(selected);
-      setUploadError(null);
+  const handleLogout = async () => {
+    try {
+      await api.post('/api/auth/logout');
+    } finally {
+      setAuthState((prev) => ({ ...prev, authenticated: false, user: null }));
+      setOverview(null);
+      notify('Signed out.', 'info');
+    }
+  };
+
+  const moderateReport = async (id, status) => {
+    try {
+      await api.patch(`/api/admin/reports/${id}`, { status });
+      notify(`Report #${id} marked ${status}.`, 'success');
+      loadOverview();
+    } catch (err) {
+      notify(extractErrorMessage(err), 'error');
+    }
+  };
+
+  const updateSos = async (id, status) => {
+    try {
+      await api.patch(`/api/admin/sos/${id}`, { status });
+      notify(`SOS #${id} marked ${status}.`, 'success');
+      loadOverview();
+    } catch (err) {
+      notify(extractErrorMessage(err), 'error');
     }
   };
 
   const handleUpload = async () => {
-    if (!file) {
-      setUploadError('Please choose a valid CSV file before uploading.');
-      return;
-    }
-
+    if (!file) return;
     setUploading(true);
     setUploadError(null);
     setUploadResult(null);
-
-    const formData = new FormData();
-    formData.append('file', file);
-
+    const fd = new FormData();
+    fd.append('file', file);
     try {
-      const response = await axios.post(`${API_URL}/upload`, formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-          'X-Admin-Key': adminKey || 'crimesafe-admin-secret-2026'
-        }
+      const res = await api.post('/upload', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
-
-      if (response.data && response.data.success) {
-        setUploadResult(response.data);
-        setFile(null);
-        fetchSystemMetadata(); // Refresh metrics
-      } else {
-        setUploadError(response.data?.error || 'Upload was rejected by the server.');
-      }
+      setUploadResult(res.data);
+      setFile(null);
+      notify('Dataset uploaded and validated.', 'success');
+      loadOverview();
     } catch (err) {
-      console.error('Upload error:', err);
-      setUploadError(err.response?.data?.error || 'Failed to upload dataset. Ensure backend server is active.');
+      setUploadError(extractErrorMessage(err));
     } finally {
       setUploading(false);
     }
   };
 
-  const downloadSampleTemplate = () => {
-    const sampleHeaders = `Crime Date,City,Latitude,Longitude,Crime Description\n2026-03-01 22:30:00,Delhi,28.6139,77.2090,Theft\n2026-03-02 14:15:00,Mumbai,19.0760,72.8777,Assault\n2026-03-03 23:45:00,Bangalore,12.9716,77.5946,Burglary\n2026-03-04 09:20:00,Dehradun,30.3165,78.0322,Vehicle Theft\n`;
-    const blob = new Blob([sampleHeaders], { type: 'text/csv' });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'crime_dataset_template.csv';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.URL.revokeObjectURL(url);
+  const downloadTemplate = () => {
+    const csv = 'Date of Occurrence,City,Crime Description,Case Closed\n01-15-2025 14:30,Delhi,THEFT,No\n01-16-2025 22:10,Mumbai,ASSAULT,Yes\n';
+    downloadBlob(new Blob([csv], { type: 'text/csv' }), 'crimesafe_upload_template.csv');
   };
 
-  // If not authenticated, show authorization card
-  if (!authenticated) {
+  if (authState.loading) {
+    return <Skeleton className="h-80 w-full max-w-md mx-auto my-8" />;
+  }
+
+  if (!authState.authenticated) {
     return (
-      <div className="max-w-md mx-auto my-12 animate-fadeIn">
-        <div className="card-gov p-8">
-          <div className="text-center mb-6">
-            <div className="w-12 h-12 bg-slate-900 text-white rounded-xl flex items-center justify-center mx-auto text-xl font-bold mb-3">
-              🔒
-            </div>
-            <h1 className="text-xl font-bold text-slate-900">Admin Authentication Required</h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Restricted management console for system administration and dataset updates.
-            </p>
+      <div className="max-w-md mx-auto py-8 space-y-6">
+        <PageHeader
+          title="Admin Sign In"
+          description="Server-verified HttpOnly session required for dataset ingestion, report moderation, SOS tracking, and audit logs."
+        />
+        <Card padding="p-6" className="space-y-4">
+          <div className="flex items-center gap-2.5 text-sm font-bold text-ink">
+            <Lock className="w-4 h-4 text-accent" /> Restricted Operations Console
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Admin Passkey
-              </label>
-              <input
-                type="password"
-                value={adminKey}
-                onChange={(e) => setAdminKey(e.target.value)}
-                placeholder="Enter admin secret key"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                required
-              />
-              <p className="text-[11px] text-slate-400 mt-1">
-                Default authorization passkey: <code className="text-slate-600 bg-slate-100 px-1 py-0.5 rounded">crimesafe-admin-secret-2026</code>
-              </p>
+          {!authState.configured && (
+            <div className="p-3 rounded-md bg-risk-med-soft border border-risk-med/35 text-xs text-ink-secondary leading-relaxed">
+              <strong className="text-ink">Admin auth is locked:</strong> No <code className="font-mono">ADMIN_PASSWORD</code> or <code className="font-mono">ADMIN_PASSWORD_HASH</code> is set in <code className="font-mono">backend/.env</code>. Set one on the server and restart to unlock login. No hardcoded default password exists in this build.
             </div>
+          )}
 
-            {authError && (
-              <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 rounded text-xs">
-                {authError}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-lg transition-colors shadow-sm"
-            >
-              Unlock Administration Console
-            </button>
+          <form onSubmit={handleLogin} className="space-y-3">
+            <div>
+              <label htmlFor="admin-user" className="block text-xs font-semibold text-ink-secondary mb-1">Username</label>
+              <input
+                id="admin-user"
+                type="text"
+                autoComplete="username"
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="w-full px-3 py-2 text-sm rounded-md border border-line-strong bg-canvas text-ink"
+              />
+            </div>
+            <div>
+              <label htmlFor="admin-pass" className="block text-xs font-semibold text-ink-secondary mb-1">Password</label>
+              <input
+                id="admin-pass"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-3 py-2 text-sm rounded-md border border-line-strong bg-canvas text-ink"
+              />
+            </div>
+            {loginError && <ErrorState title="Sign in failed" message={loginError} />}
+            <Button type="submit" className="w-full" disabled={loginLoading || !authState.configured}>
+              {loginLoading ? 'Verifying...' : 'Sign In'}
+            </Button>
           </form>
-        </div>
+        </Card>
       </div>
     );
   }
 
+  const counts = overview?.counts || {};
   return (
-    <div className="max-w-5xl mx-auto space-y-6 animate-fadeIn pb-12">
-      {/* Top Header */}
-      <div className="bg-slate-900 text-white rounded-xl p-6 sm:p-8 shadow-sm border border-slate-800">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-900/60 border border-emerald-700/50 text-emerald-300 text-xs font-semibold mb-3">
-              <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-              Administrative Console • Authorized Session
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              System Administration & Dataset Pipeline
-            </h1>
-            <p className="mt-1 text-slate-300 text-sm max-w-2xl">
-              Inspect model calibration, upload validated crime incident records, and monitor API runtime health.
-            </p>
-          </div>
-          <button
-            onClick={handleLogout}
-            className="self-start sm:self-auto px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg border border-slate-700 transition-colors"
-          >
-            Lock Console (Sign Out)
-          </button>
-        </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Admin Operations Console"
+        description={`Signed in as ${authState.user?.username || 'admin'} (${authState.user?.role || 'admin'}). Manage reports, SOS events, dataset uploads, and audit trails.`}
+        actions={
+          <>
+            <Button variant="secondary" size="sm" onClick={loadOverview} disabled={dataLoading}>
+              <RefreshCw className={`w-3.5 h-3.5 ${dataLoading ? 'animate-spin' : ''}`} /> Refresh
+            </Button>
+            <Button variant="secondary" size="sm" onClick={handleLogout}>
+              <LogOut className="w-3.5 h-3.5" /> Sign Out
+            </Button>
+          </>
+        }
+      />
+
+      <div className="border border-line rounded-lg overflow-hidden shadow-plane bg-line grid grid-cols-2 lg:grid-cols-4 gap-px">
+        <StatCell label="API Health" value={health?.status === 'healthy' ? 'Healthy' : '—'} tone="low" detail={`v${health?.version || '3.0'} · ${formatNumber(health?.indexed_records)} rows`} />
+        <StatCell label="Pending Reports" value={formatNumber(counts.pending_reports ?? 0)} tone="med" detail={`${counts.total_reports ?? 0} total reports`} />
+        <StatCell label="Active SOS Alerts" value={formatNumber(counts.active_sos ?? 0)} tone={counts.active_sos > 0 ? 'high' : 'default'} detail="From /api/sos" />
+        <StatCell label="Risk Lookups Logged" value={formatNumber(counts.total_predictions ?? 0)} detail={`${counts.uploads ?? 0} CSV uploads`} />
       </div>
 
-      {/* System Status Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="card-gov p-5">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Backend API Health</p>
-          <div className="flex items-center gap-2 mt-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-            <p className="text-xl font-bold text-slate-900">
-              {healthStatus?.status === 'healthy' ? 'Operational' : 'Active'}
-            </p>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">Port 5000 • Flask REST API</p>
-        </div>
-
-        <div className="card-gov p-5">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">ML Model Architecture</p>
-          <p className="text-base font-bold text-blue-700 mt-2 truncate">
-            Calibrated Random Forest
-          </p>
-          <p className="text-xs text-slate-500 mt-1">16 Spatio-Temporal Features</p>
-        </div>
-
-        <div className="card-gov p-5">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Data Pipeline Mode</p>
-          <p className="text-base font-bold text-emerald-700 mt-2">
-            Leakage-Free Verified
-          </p>
-          <p className="text-xs text-slate-500 mt-1">No Post-Crime Features</p>
-        </div>
-      </div>
-
-      {/* Dataset Upload Section */}
-      <div className="card-gov p-6 sm:p-8 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+      {/* CSV Uploader */}
+      <Card padding="p-5" className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-slate-900">Upload Crime Dataset (.CSV)</h2>
-            <p className="text-xs text-slate-500">
-              Ingest new historical incident records with automatic column inspection and schema validation.
-            </p>
+            <h2 className="text-base font-bold text-ink">Dataset Upload &amp; Validation (.csv)</h2>
+            <p className="text-xs text-ink-secondary">Enforces UTF-8 CSV parsing, 10 MB cap, safe path containment, and audit logging.</p>
           </div>
-          <button
-            onClick={downloadSampleTemplate}
-            className="text-xs text-blue-600 hover:text-blue-800 font-semibold self-start sm:self-auto flex items-center gap-1"
-          >
-            <span>📥</span> Download CSV Template
-          </button>
+          <Button variant="secondary" size="sm" onClick={downloadTemplate}>
+            <Download className="w-3.5 h-3.5" /> Template CSV
+          </Button>
         </div>
 
-        {/* Upload Form Box */}
-        <div className="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center bg-slate-50 hover:bg-slate-100/60 transition-colors">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           <input
             type="file"
-            id="csv-upload-input"
             accept=".csv"
-            onChange={handleFileChange}
-            className="hidden"
+            aria-label="Choose CSV dataset file"
+            onChange={(e) => {
+              const f = e.target.files?.[0] || null;
+              if (f && !f.name.toLowerCase().endsWith('.csv')) {
+                setUploadError('Only .csv files are permitted.');
+                setFile(null);
+              } else {
+                setUploadError(null);
+                setFile(f);
+              }
+            }}
+            className="flex-1 text-xs text-ink file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-line-strong file:bg-canvas file:text-xs file:font-semibold file:text-ink"
           />
-          <label
-            htmlFor="csv-upload-input"
-            className="cursor-pointer flex flex-col items-center justify-center space-y-2"
-          >
-            <div className="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-xl">
-              📁
-            </div>
-            <p className="text-sm font-semibold text-slate-800">
-              {file ? file.name : 'Choose or drag & drop a .csv file here'}
-            </p>
-            <p className="text-xs text-slate-500">
-              Maximum file size: 10 MB • Expected columns: Crime Date, City, Latitude, Longitude, Crime Description
-            </p>
-          </label>
+          <Button onClick={handleUpload} disabled={!file || uploading}>
+            <Upload className="w-3.5 h-3.5" />
+            {uploading ? 'Validating...' : 'Upload CSV'}
+          </Button>
         </div>
 
-        {uploadError && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-xs flex items-center gap-2">
-            <span>❌</span> {uploadError}
-          </div>
-        )}
-
+        {uploadError && <ErrorState title="Upload rejected" message={uploadError} />}
         {uploadResult && (
-          <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 text-xs space-y-2">
-            <p className="font-bold text-sm flex items-center gap-2">
-              <span>✅</span> {uploadResult.message}
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-emerald-200/60 text-slate-700">
-              <div>
-                <span className="font-semibold text-slate-500">File:</span> {uploadResult.filename}
-              </div>
-              <div>
-                <span className="font-semibold text-slate-500">Rows:</span> {uploadResult.rows_detected?.toLocaleString()}
-              </div>
-              <div>
-                <span className="font-semibold text-slate-500">Cities:</span> {uploadResult.cities_detected}
-              </div>
-              <div>
-                <span className="font-semibold text-slate-500">Columns:</span> {uploadResult.columns?.length}
-              </div>
-            </div>
+          <div className="p-3 rounded-md bg-risk-low-soft border border-risk-low/30 text-xs text-ink">
+            <strong>{uploadResult.message}</strong> · Saved as <code className="font-mono">{uploadResult.filename}</code> · {uploadResult.cities_detected} cities · {uploadResult.columns?.length} columns.
           </div>
         )}
+      </Card>
 
-        <div className="flex justify-end">
-          <button
-            onClick={handleUpload}
-            disabled={!file || uploading}
-            className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white font-semibold text-xs rounded-lg shadow-sm transition-colors flex items-center gap-2"
-          >
-            {uploading ? (
-              <>
-                <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                <span>Validating & Processing Dataset...</span>
-              </>
-            ) : (
-              <>
-                <span>🚀</span> Upload & Ingest Dataset
-              </>
-            )}
-          </button>
-        </div>
+      {/* Moderation Queue & SOS */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <Card padding="p-5" className="space-y-3">
+          <h2 className="text-sm font-bold text-ink">Community Incident Reports Queue</h2>
+          {(overview?.reports || []).length === 0 ? (
+            <EmptyState title="No reports to review" description="Reports submitted from /emergency appear here." />
+          ) : (
+            <div className="overflow-x-auto border border-line rounded-md max-h-80 overflow-y-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-subtle text-ink-secondary sticky top-0 border-b border-line">
+                  <tr>
+                    <th className="py-2 px-2.5">Report</th>
+                    <th className="py-2 px-2.5">Status</th>
+                    <th className="py-2 px-2.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {overview.reports.map((r) => (
+                    <tr key={r.id}>
+                      <td className="py-2 px-2.5">
+                        <p className="font-semibold text-ink">#{r.id} {r.incident_type} · {r.severity}</p>
+                        <p className="text-[11px] text-ink-muted truncate max-w-[240px]">{r.description || r.city || '—'}</p>
+                      </td>
+                      <td className="py-2 px-2.5">
+                        <Badge tone={r.status === 'VERIFIED' ? 'low' : r.status === 'DISMISSED' ? 'neutral' : 'med'}>{r.status}</Badge>
+                      </td>
+                      <td className="py-2 px-2.5 text-right whitespace-nowrap space-x-1">
+                        <button type="button" onClick={() => moderateReport(r.id, 'VERIFIED')} aria-label={`Verify report ${r.id}`} className="p-1 rounded hover:bg-risk-low-soft text-risk-low">
+                          <CheckCircle2 className="w-4 h-4" />
+                        </button>
+                        <button type="button" onClick={() => moderateReport(r.id, 'DISMISSED')} aria-label={`Dismiss report ${r.id}`} className="p-1 rounded hover:bg-subtle text-ink-muted">
+                          <XCircle className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        <Card padding="p-5" className="space-y-3">
+          <h2 className="text-sm font-bold text-ink">SOS Alert Tracker</h2>
+          {(overview?.sos_alerts || []).length === 0 ? (
+            <EmptyState title="No SOS events logged" description="SOS beacons activated from /emergency appear here." />
+          ) : (
+            <div className="overflow-x-auto border border-line rounded-md max-h-80 overflow-y-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-subtle text-ink-secondary sticky top-0 border-b border-line">
+                  <tr>
+                    <th className="py-2 px-2.5">Event</th>
+                    <th className="py-2 px-2.5">Status</th>
+                    <th className="py-2 px-2.5 text-right">Update</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {overview.sos_alerts.map((s) => (
+                    <tr key={s.id}>
+                      <td className="py-2 px-2.5">
+                        <p className="font-semibold text-ink">#{s.id} {s.nearest_station_name || 'Unknown Precinct'}</p>
+                        <p className="text-[11px] font-mono text-ink-muted">{s.latitude.toFixed(4)}, {s.longitude.toFixed(4)} · {formatTimestamp(s.timestamp)}</p>
+                      </td>
+                      <td className="py-2 px-2.5">
+                        <Badge tone={s.status === 'ACTIVE' ? 'high' : s.status === 'RESOLVED' ? 'low' : 'med'}>{s.status}</Badge>
+                      </td>
+                      <td className="py-2 px-2.5 text-right whitespace-nowrap space-x-1">
+                        {s.status === 'ACTIVE' && (
+                          <Button variant="secondary" size="sm" onClick={() => updateSos(s.id, 'ACKNOWLEDGED')}>Ack</Button>
+                        )}
+                        {s.status !== 'RESOLVED' && (
+                          <Button variant="primary" size="sm" onClick={() => updateSos(s.id, 'RESOLVED')}>Resolve</Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
       </div>
 
-      {/* Model Metadata & Verification Section */}
-      <div className="card-gov p-6 sm:p-8 space-y-4">
-        <h2 className="text-base font-bold text-slate-900 pb-2 border-b border-slate-100">
-          Model Governance & Leakage Verification
-        </h2>
-        <div className="text-xs text-slate-600 space-y-2 leading-relaxed">
-          <p>
-            <strong>Trained Model Bundle:</strong>{' '}
-            <code className="bg-slate-100 px-1 py-0.5 rounded text-slate-800">
-              backend/models/crime_prediction_model_india.pkl
-            </code>
-          </p>
-          <p>
-            <strong>Active Features ({modelInfo?.feature_count || 16}):</strong>{' '}
-            {modelInfo?.features?.join(', ') || 'Latitude, Longitude, City_encoded, hour, day_of_week, month, cyclical features, nearest hotspot, crime density'}
-          </p>
-          <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-slate-700">
-            <strong>Security & Compliance Check:</strong> {modelInfo?.leakage_prevention || 'Post-crime features strictly excluded'}
+      {/* Audit Log + Model Metadata */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <Card padding="p-5" className="xl:col-span-2 space-y-3">
+          <h2 className="text-sm font-bold text-ink">Security &amp; Operations Audit Log</h2>
+          <div className="overflow-x-auto border border-line rounded-md max-h-64 overflow-y-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-subtle text-ink-secondary sticky top-0 border-b border-line">
+                <tr>
+                  <th className="py-2 px-2.5">Action</th>
+                  <th className="py-2 px-2.5">Actor</th>
+                  <th className="py-2 px-2.5">Details</th>
+                  <th className="py-2 px-2.5 text-right">Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line font-mono tabular-nums">
+                {(overview?.audit_logs || []).map((a) => (
+                  <tr key={a.id}>
+                    <td className="py-1.5 px-2.5 font-semibold text-ink">{a.action}</td>
+                    <td className="py-1.5 px-2.5 text-ink-secondary">{a.actor}</td>
+                    <td className="py-1.5 px-2.5 text-ink-muted truncate max-w-[260px]">{a.details}</td>
+                    <td className="py-1.5 px-2.5 text-right text-ink-muted whitespace-nowrap">{formatTimestamp(a.timestamp)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
+        </Card>
+
+        <Card padding="p-5" className="space-y-2.5 text-xs">
+          <div className="flex items-center gap-2 font-bold text-ink text-sm">
+            <ShieldCheck className="w-4 h-4 text-risk-low" /> Model Governance
+          </div>
+          <p className="text-ink-secondary"><strong>Active model:</strong> {modelInfo?.model_name || '—'}</p>
+          <p className="text-ink-secondary"><strong>Features:</strong> {modelInfo?.feature_count ?? 0} pre-crime inputs</p>
+          <p className="text-ink-secondary"><strong>Trained:</strong> {formatTimestamp(modelInfo?.training_timestamp)}</p>
+          <p className="text-ink-muted leading-relaxed pt-2 border-t border-line">{modelInfo?.leakage_prevention}</p>
+        </Card>
       </div>
     </div>
   );
-};
-
-export default AdminPanel;
+}

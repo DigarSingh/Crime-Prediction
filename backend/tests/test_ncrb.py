@@ -1,0 +1,130 @@
+"""Tests for authentic official NCRB datasets, ML benchmarks, and /api/ncrb/* endpoints."""
+
+from __future__ import annotations
+
+
+class TestNCRBIntegration:
+    def test_ncrb_overview_and_metrics(self, client):
+        ov = client.get("/api/ncrb/overview")
+        assert ov.status_code == 200
+        body = ov.get_json()
+        assert body["available"] is True
+        assert body["summary"]["states_count"] == 36
+        assert body["summary"]["districts_count"] >= 750
+        assert len(body["yearly_series"]) == 7  # 2017..2022 + 2023 forecast
+        assert body["yearly_series"][-1]["is_forecast"] is True
+
+        m = client.get("/api/ncrb/metrics").get_json()["metrics"]
+        assert m["volume_regression"]["metrics"]["r2_log"] > 0.89
+        assert m["risk_tier_classification"]["metrics"]["accuracy"] > 0.80
+        assert m["risk_tier_classification"]["metrics"]["roc_auc_ovr"] > 0.92
+        assert m["binary_high_risk_detector"]["roc_auc"] > 0.92
+        assert m["historical_2001_2014_validation"]["regression_histgb"]["r2_log"] > 0.95
+        assert m["historical_2001_2014_validation"]["tier_classification_3class"]["accuracy"] > 0.90
+
+    def test_ncrb_states_districts_and_detail(self, client):
+        st = client.get("/api/ncrb/states").get_json()
+        assert st["count"] == 36
+
+        dl = client.get("/api/ncrb/districts?state=Maharashtra&limit=20").get_json()
+        assert dl["count"] >= 10
+        top = dl["districts"][0]
+        detail = client.get(f"/api/ncrb/district/{top['state_code']}/{top['district_code']}")
+        assert detail.status_code == 200
+        dbody = detail.get_json()
+        assert len(dbody["history_2017_2022"]) >= 5
+        assert "forecast_2023_total" in dbody["forecast"]
+
+    def test_ncrb_lookup_aliases_and_export(self, client):
+        b = client.get("/api/ncrb/lookup?city=Bangalore&state=Karnataka").get_json()
+        assert b["matched"] is True
+        assert "Bengaluru" in b["district_intelligence"]["district"]
+
+        d = client.get("/api/ncrb/lookup?city=Dehradun&state=Uttarakhand").get_json()
+        assert d["matched"] is True
+        assert d["district_intelligence"]["district"] == "Dehradun"
+
+        exp = client.get("/api/ncrb/export?tier=High")
+        assert exp.status_code == 200
+        assert "text/csv" in exp.content_type
+        csv_text = exp.get_data(as_text=True)
+        assert "forecast_2023_total" in csv_text
+        assert "confidence_label" in csv_text
+        assert "prediction_entropy" in csv_text
+        assert "ensemble_uncertainty_std" in csv_text
+
+    def test_hybrid_ensemble_report_and_live_inference(self, client):
+        rep_res = client.get("/api/ncrb/ensemble-report")
+        assert rep_res.status_code == 200
+        rep_body = rep_res.get_json()
+        assert rep_body["available"] is True
+        assert rep_body["live_inference_ready"] is True
+
+        report = rep_body["report"]
+        assert report["schema_version"] == 3
+        assert report["artifact_size_mb"] > 0
+        assert "Expanding-Window Temporal CV" in report["cv_strategy"]
+
+        reg = report["regression_ensemble"]
+        kinds_reg = {r["kind"] for r in reg["comparison_table"]}
+        assert {"individual", "ensemble_equal", "ensemble_weighted", "ensemble_stacking", "ensemble_blending"}.issubset(kinds_reg)
+        assert isinstance(reg["ensemble_beat_individual"], bool)
+        assert reg["selected_test_metrics"]["r2_log"] > 0.91
+        assert "diversity_matrix" in reg and len(reg["diversity_matrix"]["models"]) >= 5
+        assert reg["latency"]["ensemble_single_p50_ms"] > 0
+
+        clf = report["classification_ensemble"]
+        kinds_clf = {r["kind"] for r in clf["comparison_table"]}
+        assert {"individual", "ensemble_equal", "ensemble_weighted", "ensemble_stacking", "ensemble_blending"}.issubset(kinds_clf)
+        assert clf["selected_test_metrics"]["roc_auc_ovr"] > 0.93
+        assert clf["selected_test_metrics"]["ece"] < 0.05
+
+        assert report["binary_ensemble"]["roc_auc"] > 0.94
+        assert "conformal_mondrian_strata_coverage_2022" in reg
+        assert reg["conformal_pi90_coverage_2022"] >= 0.85
+        assert "category_ensembles" in report
+        assert len(report["category_ensembles"]) == 4
+        for cat_m in report["category_ensembles"].values():
+            assert cat_m["ensemble_test_r2_log"] >= cat_m["ridge_test_r2_log"]
+
+        # Live inference baseline vs shocks (monotonicity check)
+        d = client.get("/api/ncrb/lookup?city=Dehradun&state=Uttarakhand").get_json()["district_intelligence"]
+        sc, dc = d["state_code"], d["district_code"]
+
+        p_low = client.post("/api/ncrb/predict", json={"state_code": sc, "district_code": dc, "growth_shock_pct": -25.0})
+        p_base = client.post("/api/ncrb/predict", json={"state_code": sc, "district_code": dc, "growth_shock_pct": 0.0})
+        p_high = client.post("/api/ncrb/predict", json={"state_code": sc, "district_code": dc, "growth_shock_pct": 35.0})
+        assert p_low.status_code == p_base.status_code == p_high.status_code == 200
+
+        b_low = p_low.get_json()["prediction"]
+        b_base = p_base.get_json()["prediction"]
+        b_high = p_high.get_json()["prediction"]
+        assert b_low["forecast_2023_total"] < b_base["forecast_2023_total"] < b_high["forecast_2023_total"]
+        assert abs(sum(b_base["tier_probabilities"].values()) - 1.0) < 0.01
+        assert 0.0 <= b_base["prediction_entropy"] <= 1.0
+        assert b_base["confidence_label"] in {"High", "Moderate", "Low"}
+        assert len(b_base["per_model_volume_predictions"]) >= 3
+        assert b_base["inference_ms"] >= 0
+
+        # Input validation & 404
+        assert client.post("/api/ncrb/predict", json={"state_code": sc, "district_code": dc, "growth_shock_pct": 500}).status_code == 400
+        assert client.post("/api/ncrb/predict", json={"state_code": "bad", "district_code": dc}).status_code == 400
+        assert client.post("/api/ncrb/predict", json={"state_code": sc, "district_code": dc, "custom_lag1_total": -10}).status_code == 400
+        assert client.post("/api/ncrb/predict", json={"state_code": 9999, "district_code": 9999}).status_code == 404
+
+    def test_ncrb_historical_2001_2014(self, client):
+        h = client.get("/api/ncrb/historical").get_json()
+        assert h["available"] is True
+        assert h["years"][0] == 2001
+        assert h["years"][-1] == 2014
+
+    def test_predict_crime_attaches_real_ncrb_forecast(self, client):
+        res = client.post(
+            "/predict-crime",
+            json={"latitude": 30.3216, "longitude": 78.0386, "datetime": "2026-11-14T22:00:00"},
+        )
+        assert res.status_code == 200
+        data = res.get_json()
+        assert data["ncrb_district_intelligence"] is not None
+        assert data["ncrb_district_intelligence"]["district"] == "Dehradun"
+        assert data["ncrb_district_intelligence"]["forecast_2023_total"] > 0
