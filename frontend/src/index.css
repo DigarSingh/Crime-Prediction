@@ -211,17 +211,19 @@ html[data-theme='dark'] .leaflet-control-attribution a {
 }
 
 .leaflet-control-scale-line {
-  background-color: rgba(255, 255, 255, 0.86) !important;
+  background-color: rgba(255, 255, 255, 0.88) !important;
   color: #1f2d36 !important;
   border-color: #4b5d69 !important;
   font-family: 'JetBrains Mono', monospace !important;
   font-size: 10px !important;
+  text-shadow: none !important;
 }
 
 html[data-theme='dark'] .leaflet-control-scale-line {
-  background-color: rgba(12, 19, 24, 0.88) !important;
+  background-color: rgba(12, 19, 24, 0.9) !important;
   color: #d6e2e8 !important;
-  border-color: rgba(203, 213, 225, 0.5) !important;
+  border-color: rgba(203, 213, 225, 0.55) !important;
+  text-shadow: none !important;
 }
 
 /* Skip link for keyboard navigation */
