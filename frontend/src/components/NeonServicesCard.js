@@ -15,6 +15,8 @@ export default function NeonServicesCard() {
   const [health, setHealth] = useState(null);
   const [aiStatus, setAiStatus] = useState(null);
   const [sessionUser, setSessionUser] = useState(null);
+  const [authMode, setAuthMode] = useState('signin');
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authMsg, setAuthMsg] = useState('');
@@ -41,23 +43,34 @@ export default function NeonServicesCard() {
       .catch(() => {});
   }, []);
 
-  const handleSignIn = async (e) => {
+  const handleAuthSubmit = async (e) => {
     e.preventDefault();
     const auth = getNeonAuthClient();
     if (!auth) return;
     setAuthBusy(true);
     setAuthMsg('');
     try {
-      const { data, error } = await auth.signIn.email({ email, password });
+      const res =
+        authMode === 'signup'
+          ? await auth.signUp.email({ name: name.trim() || email.split('@')[0], email, password })
+          : await auth.signIn.email({ email, password });
+      const { data, error } = res || {};
       if (error) {
-        setAuthMsg(error.message || 'Sign-in failed.');
+        setAuthMsg(error.message || (authMode === 'signup' ? 'Sign-up failed.' : 'Sign-in failed.'));
       } else if (data?.user) {
         setSessionUser(data.user);
         setPassword('');
-        setAuthMsg('Signed in with Neon Auth.');
+        setAuthMsg(authMode === 'signup' ? 'Account created and signed in.' : 'Signed in with Neon Auth.');
+      } else if (authMode === 'signup') {
+        setAuthMsg('Check your email to verify your account, then sign in.');
       }
     } catch (err) {
-      setAuthMsg(err?.message || 'Unable to reach Neon Auth.');
+      const msg = err?.message || 'Unable to reach Neon Auth.';
+      setAuthMsg(
+        /failed to fetch|network/i.test(msg)
+          ? 'Could not reach Neon Auth (*.aws.neon.tech). Enable Secure DNS (1.1.1.1) in browser settings or switch networks.'
+          : msg
+      );
     } finally {
       setAuthBusy(false);
     }
@@ -113,8 +126,20 @@ export default function NeonServicesCard() {
           <Database className="w-5 h-5 text-accent" /> Neon Cloud Platform
         </h2>
         <div className="flex flex-wrap gap-1.5">
-          <Badge tone={health?.status === 'healthy' ? 'low' : 'neutral'}>
-            {health?.pg_version ? health.pg_version : 'Postgres'}
+          <Badge
+            tone={
+              health?.status === 'healthy'
+                ? 'low'
+                : health?.status === 'unreachable'
+                ? 'high'
+                : 'neutral'
+            }
+          >
+            {health?.pg_version
+              ? health.pg_version
+              : health?.status === 'unreachable'
+              ? 'Postgres unreachable'
+              : 'Postgres checking…'}
           </Badge>
           <Badge tone={isNeonRealtimeEnabled ? 'low' : 'neutral'}>
             Realtime {isNeonRealtimeEnabled ? 'configured' : 'off'}
@@ -122,8 +147,24 @@ export default function NeonServicesCard() {
           <Badge tone={isNeonAuthEnabled ? 'accent' : 'neutral'}>
             Auth {isNeonAuthEnabled ? 'ready' : 'off'}
           </Badge>
-          <Badge tone={aiStatus?.enabled_models > 0 ? 'low' : 'med'}>
-            AI Gateway {aiStatus?.enabled_models > 0 ? `${aiStatus.enabled_models} models` : 'credits required'}
+          <Badge
+            tone={
+              aiStatus?.enabled_models > 0
+                ? 'low'
+                : aiStatus?.unavailable_reason === 'paid_plan_required'
+                ? 'med'
+                : aiStatus?.reachable === false
+                ? 'high'
+                : 'neutral'
+            }
+          >
+            {aiStatus?.enabled_models > 0
+              ? `AI Gateway ${aiStatus.enabled_models} models`
+              : aiStatus?.unavailable_reason === 'paid_plan_required'
+              ? 'AI Gateway credits required'
+              : aiStatus?.reachable === false
+              ? 'AI Gateway unreachable'
+              : 'AI Gateway checking…'}
           </Badge>
         </div>
       </div>
@@ -132,6 +173,12 @@ export default function NeonServicesCard() {
         Admin access remains on the backend scrypt session system. Neon Auth optionally authenticates citizen sessions for the branch-scoped AI Safety Brief endpoint.
         {health?.table_count ? ` Connected database hosts ${health.table_count} tables on branch ${health.branch || 'production'}.` : ''}
       </p>
+
+      {health?.status === 'unreachable' && (
+        <div role="alert" className="p-3 rounded-md bg-risk-high-soft border border-risk-high/35 text-xs text-ink-secondary">
+          Could not reach Neon Function endpoints (<code className="font-mono text-ink">*.aws.neon.tech</code>) from this browser network. If your ISP/router DNS blocks Neon hostnames, enable <strong className="text-ink">Secure DNS (Cloudflare 1.1.1.1 or Google 8.8.8.8)</strong> in browser settings and reload.
+        </div>
+      )}
 
       {aiStatus && aiStatus.enabled_models === 0 && aiStatus.unavailable_reason === 'paid_plan_required' && (
         <div role="status" className="p-3 rounded-md bg-risk-med-soft border border-risk-med/30 text-xs text-ink-secondary">
@@ -159,7 +206,35 @@ export default function NeonServicesCard() {
                 </Button>
               </div>
             ) : (
-              <form onSubmit={handleSignIn} className="space-y-2">
+              <form onSubmit={handleAuthSubmit} className="space-y-2">
+                <div className="flex gap-2 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => { setAuthMode('signin'); setAuthMsg(''); }}
+                    className={`px-2 py-0.5 rounded ${authMode === 'signin' ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:text-ink'}`}
+                  >
+                    Sign in
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setAuthMode('signup'); setAuthMsg(''); }}
+                    className={`px-2 py-0.5 rounded ${authMode === 'signup' ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:text-ink'}`}
+                  >
+                    Create account
+                  </button>
+                </div>
+                {authMode === 'signup' && (
+                  <div>
+                    <label htmlFor="neon-name" className="block text-[11px] font-semibold text-ink-secondary mb-1">Name</label>
+                    <input
+                      id="neon-name"
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink"
+                    />
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
                     <label htmlFor="neon-email" className="block text-[11px] font-semibold text-ink-secondary mb-1">Email</label>
@@ -178,6 +253,7 @@ export default function NeonServicesCard() {
                       id="neon-password"
                       type="password"
                       required
+                      minLength={authMode === 'signup' ? 8 : undefined}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="w-full px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink"
@@ -185,7 +261,14 @@ export default function NeonServicesCard() {
                   </div>
                 </div>
                 <Button type="submit" variant="secondary" size="sm" disabled={authBusy}>
-                  <LogIn className="w-3.5 h-3.5" /> {authBusy ? 'Signing in...' : 'Sign in'}
+                  <LogIn className="w-3.5 h-3.5" />{' '}
+                  {authBusy
+                    ? authMode === 'signup'
+                      ? 'Creating...'
+                      : 'Signing in...'
+                    : authMode === 'signup'
+                    ? 'Create account'
+                    : 'Sign in'}
                 </Button>
               </form>
             )}

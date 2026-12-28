@@ -69,7 +69,7 @@ export default function About() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-ink-secondary">
           <div className="p-3.5 rounded-md bg-canvas border border-line">
             <p className="font-bold text-ink mb-1">Frontend</p>
-            <p>React 18, React Router v6, Tailwind CSS token themes (Light / Night Watch), Leaflet + OpenStreetMap basemaps, Chart.js 4, Lucide icons.</p>
+            <p>React 18, React Router v7, Tailwind CSS token themes (Light / Night Watch), Leaflet + OpenStreetMap basemaps, Chart.js 4, Lucide icons.</p>
           </div>
           <div className="p-3.5 rounded-md bg-canvas border border-line">
             <p className="font-bold text-ink mb-1">Backend API</p>
