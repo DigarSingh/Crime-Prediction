@@ -1,13 +1,124 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer } from 'react-leaflet';
-import { Crosshair, Layers, Navigation, Route, Search } from 'lucide-react';
+import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer, useMapEvents } from 'react-leaflet';
+import { Crosshair, Layers, MapPin, Navigation, PhoneCall, Route, Search } from 'lucide-react';
 import { api, extractErrorMessage } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { fetchNeonReports, isNeonFunctionEnabled } from '../lib/neon';
 import { formatCoord, formatNumber, formatTimestamp } from '../utils/format';
 import { createMarkerIcon, getTileConfig, MapControls, MapViewSync } from './MapHelpers';
 import { Badge, Button, Card, ErrorState, PageHeader, Skeleton } from './ui';
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function MapRouteClickHandler({ pickingMode, onPick }) {
+  useMapEvents({
+    click(e) {
+      if (pickingMode) onPick(pickingMode, e.latlng.lat, e.latlng.lng);
+    },
+  });
+  return null;
+}
+
+function RouteSearchField({ id, label, value, onSelect, pickingActive, onTogglePick }) {
+  const [query, setQuery] = useState(value?.label || '');
+  const [results, setResults] = useState([]);
+  const [open, setOpen] = useState(false);
+  const debounced = useDebouncedValue(query, 280);
+
+  useEffect(() => {
+    setQuery(value?.label || '');
+  }, [value?.label]);
+
+  useEffect(() => {
+    if (!open || debounced.trim().length < 2) {
+      setResults([]);
+      return undefined;
+    }
+    let cancelled = false;
+    api
+      .get(`/api/search-location?q=${encodeURIComponent(debounced.trim())}&limit=5`)
+      .then((res) => {
+        if (!cancelled) setResults(res.data?.results || []);
+      })
+      .catch(() => {
+        if (!cancelled) setResults([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [debounced, open]);
+
+  return (
+    <div className="relative">
+      <div className="flex items-center justify-between mb-1 gap-2">
+        <label htmlFor={id} className="text-[11px] font-semibold text-ink-secondary">{label}</label>
+        <button
+          type="button"
+          onClick={onTogglePick}
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors ${
+            pickingActive
+              ? 'bg-[#175c76] text-white border-[#175c76]'
+              : 'bg-canvas text-ink-muted border-line hover:text-ink'
+          }`}
+        >
+          <MapPin className="w-3 h-3" /> {pickingActive ? 'Click map…' : 'Pick on map'}
+        </button>
+      </div>
+      <input
+        id={id}
+        type="text"
+        value={query}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 180)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+        }}
+        placeholder="Search locality, landmark, or city..."
+        className="w-full px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink placeholder:text-ink-muted"
+      />
+      {open && (results.length > 0 || query.trim().length < 2) && (
+        <div className="absolute left-0 right-0 mt-1 z-[480] bg-surface border border-line-strong rounded-md shadow-raised max-h-48 overflow-y-auto">
+          {(results.length > 0 ? results : ROUTE_PRESETS.slice(0, 6)).map((item, idx) => {
+            const lbl = item.name || item.label;
+            const la = item.latitude ?? item.lat;
+            const ln = item.longitude ?? item.lng;
+            return (
+              <button
+                key={`${lbl}-${idx}`}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onSelect({ label: lbl, lat: la, lng: ln });
+                  setQuery(lbl);
+                  setOpen(false);
+                }}
+                className="w-full text-left px-2.5 py-1.5 text-xs hover:bg-accent-soft border-b border-line last:border-b-0 flex items-center justify-between gap-2"
+              >
+                <span className="truncate text-ink">{lbl}</span>
+                <span className="text-[10px] font-mono text-ink-muted shrink-0">
+                  {item.source === 'indexed_locality' ? `${item.record_count}r` : item.source ? 'OSM' : 'preset'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const REGION_PRESETS = [
   { name: 'All India', lat: 22.5937, lng: 78.9629, zoom: 5 },
@@ -56,9 +167,10 @@ export default function CrimeHeatmap({ fullPage = false }) {
   const [userPos, setUserPos] = useState(null);
   const [userAcc, setUserAcc] = useState(null);
 
-  // Safe Route Planner state (uses existing backend /api/safe-route)
-  const [originLabel, setOriginLabel] = useState(ROUTE_PRESETS[2].label);
-  const [destLabel, setDestLabel] = useState(ROUTE_PRESETS[3].label);
+  // Safe Route Planner state (live search + pick-on-map + existing /api/safe-route)
+  const [originPoint, setOriginPoint] = useState(ROUTE_PRESETS[2]);
+  const [destPoint, setDestPoint] = useState(ROUTE_PRESETS[3]);
+  const [pickingMode, setPickingMode] = useState(null);
   const [routeResult, setRouteResult] = useState(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState(null);
@@ -155,18 +267,19 @@ export default function CrimeHeatmap({ fullPage = false }) {
 
   const computeSafeRoute = async (e) => {
     e.preventDefault();
-    const o = ROUTE_PRESETS.find((p) => p.label === originLabel);
-    const d = ROUTE_PRESETS.find((p) => p.label === destLabel);
-    if (!o || !d) {
+    const o = originPoint;
+    const d = destPoint;
+    if (!o || !d || !Number.isFinite(o.lat) || !Number.isFinite(d.lat)) {
       setRouteError('Select both origin and destination points.');
       return;
     }
-    if (o.label === d.label) {
+    if (Math.abs(o.lat - d.lat) < 0.0005 && Math.abs(o.lng - d.lng) < 0.0005) {
       setRouteError('Choose two different locations to compare corridors.');
       return;
     }
     setRouteLoading(true);
     setRouteError(null);
+    setPickingMode(null);
     try {
       const res = await api.post('/api/safe-route', {
         origin_lat: o.lat,
@@ -187,6 +300,28 @@ export default function CrimeHeatmap({ fullPage = false }) {
     }
   };
 
+  const handleMapRoutePick = (mode, lat, lng) => {
+    const pt = { label: `Pin (${lat.toFixed(4)}, ${lng.toFixed(4)})`, lat, lng };
+    if (mode === 'origin') setOriginPoint(pt);
+    else setDestPoint(pt);
+    setPickingMode(null);
+  };
+
+  const stationsAlongRoute = useMemo(() => {
+    const wps = routeResult?.safest_route?.waypoints || [];
+    if (!wps.length || !stations.length) return [];
+    const stride = Math.max(1, Math.floor(wps.length / 24));
+    const sampled = wps.filter((_, idx) => idx % stride === 0);
+    return stations
+      .map((st) => {
+        const minKm = Math.min(...sampled.map(([la, ln]) => haversineKm(la, ln, st.latitude, st.longitude)));
+        return { ...st, corridor_km: minKm };
+      })
+      .filter((st) => st.corridor_km <= 3.5)
+      .sort((a, b) => a.corridor_km - b.corridor_km)
+      .slice(0, 4);
+  }, [routeResult, stations]);
+
   const icons = useMemo(
     () => ({
       high: createMarkerIcon('#be3422', 'H', 30),
@@ -197,6 +332,8 @@ export default function CrimeHeatmap({ fullPage = false }) {
       repMed: createMarkerIcon('#a9660e', 'R', 20),
       repLow: createMarkerIcon('#186954', 'R', 20),
       station: createMarkerIcon('#175c76', 'PS', 22),
+      origin: createMarkerIcon('#175c76', 'O', 26),
+      dest: createMarkerIcon('#186954', 'D', 26),
     }),
     []
   );
@@ -243,6 +380,17 @@ export default function CrimeHeatmap({ fullPage = false }) {
       >
         <TileLayer key={basemap} url={tile.url} attribution={tile.attribution} />
         <MapViewSync center={view.center} zoom={view.zoom} />
+        <MapRouteClickHandler pickingMode={pickingMode} onPick={handleMapRoutePick} />
+        {routeResult && originPoint && (
+          <Marker position={[originPoint.lat, originPoint.lng]} icon={icons.origin}>
+            <Popup><strong>Origin:</strong> {originPoint.label}</Popup>
+          </Marker>
+        )}
+        {routeResult && destPoint && (
+          <Marker position={[destPoint.lat, destPoint.lng]} icon={icons.dest}>
+            <Popup><strong>Destination:</strong> {destPoint.label}</Popup>
+          </Marker>
+        )}
         <MapControls
           basemap={basemap}
           onBasemapChange={setBasemap}
@@ -508,34 +656,24 @@ export default function CrimeHeatmap({ fullPage = false }) {
       <Card padding="p-4" className="space-y-3">
         <form onSubmit={computeSafeRoute} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           <div className="md:col-span-4">
-            <label htmlFor="route-origin" className="block text-[11px] font-semibold text-ink-secondary mb-1">
-              {t.routeOrigin}
-            </label>
-            <select
+            <RouteSearchField
               id="route-origin"
-              value={originLabel}
-              onChange={(e) => setOriginLabel(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink"
-            >
-              {ROUTE_PRESETS.map((p) => (
-                <option key={p.label} value={p.label}>{p.label}</option>
-              ))}
-            </select>
+              label={t.routeOrigin}
+              value={originPoint}
+              onSelect={setOriginPoint}
+              pickingActive={pickingMode === 'origin'}
+              onTogglePick={() => setPickingMode((m) => (m === 'origin' ? null : 'origin'))}
+            />
           </div>
           <div className="md:col-span-4">
-            <label htmlFor="route-dest" className="block text-[11px] font-semibold text-ink-secondary mb-1">
-              {t.routeDestination}
-            </label>
-            <select
+            <RouteSearchField
               id="route-dest"
-              value={destLabel}
-              onChange={(e) => setDestLabel(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink"
-            >
-              {ROUTE_PRESETS.map((p) => (
-                <option key={p.label} value={p.label}>{p.label}</option>
-              ))}
-            </select>
+              label={t.routeDestination}
+              value={destPoint}
+              onSelect={setDestPoint}
+              pickingActive={pickingMode === 'dest'}
+              onTogglePick={() => setPickingMode((m) => (m === 'dest' ? null : 'dest'))}
+            />
           </div>
           <div className="md:col-span-4 flex items-center gap-2">
             <Button type="submit" size="sm" className="flex-1" disabled={routeLoading}>
@@ -550,27 +688,51 @@ export default function CrimeHeatmap({ fullPage = false }) {
           </div>
         </form>
 
+        {pickingMode && (
+          <p className="text-[11px] font-semibold text-accent">
+            Click anywhere on the map below to place your {pickingMode === 'origin' ? 'Origin (O)' : 'Destination (D)'} pin.
+          </p>
+        )}
+
         {routeError && <p role="alert" className="text-xs text-risk-high">{routeError}</p>}
 
         {routeResult?.safest_route && (
-          <div className="pt-3 border-t border-line flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="low">
-                <Route className="w-3 h-3" /> {routeResult.safest_route.summary}
-              </Badge>
-              <span className="font-mono tabular-nums text-ink font-semibold">
-                Safety Score {routeResult.safest_route.safety_score}/100
-              </span>
-              <span className="text-ink-secondary font-mono">
-                {routeResult.safest_route.distance} · {routeResult.safest_route.duration}
-              </span>
-              <Badge tone="neutral">{routeResult.provider}</Badge>
-              {isLateHour && <Badge tone="med">Late-hour caution</Badge>}
+          <div className="pt-3 border-t border-line space-y-2 text-xs">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="low">
+                  <Route className="w-3 h-3" /> {routeResult.safest_route.summary}
+                </Badge>
+                <span className="font-mono tabular-nums text-ink font-semibold">
+                  Safety Score {routeResult.safest_route.safety_score}/100
+                </span>
+                <span className="text-ink-secondary font-mono">
+                  {routeResult.safest_route.distance} · {routeResult.safest_route.duration}
+                </span>
+                <Badge tone="neutral">{routeResult.provider}</Badge>
+                {isLateHour && <Badge tone="med">Late-hour caution</Badge>}
+              </div>
+              <p className="text-[11px] text-ink-muted">
+                {routeResult.alternative_routes?.length || 0} alternative corridor(s) plotted dashed ·{' '}
+                {routeResult.safest_route.hotspots_near_route} hotspot cluster(s) within 5 km.
+              </p>
             </div>
-            <p className="text-[11px] text-ink-muted">
-              {routeResult.alternative_routes?.length || 0} alternative corridor(s) plotted dashed ·{' '}
-              {routeResult.safest_route.hotspots_near_route} hotspot cluster(s) within 5 km.
-            </p>
+            {stationsAlongRoute.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="font-semibold text-ink-secondary">Stations along corridor (≤3.5 km):</span>
+                {stationsAlongRoute.map((st) => (
+                  <a
+                    key={st.id || st.name}
+                    href={`tel:${st.phone}`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-canvas border border-line hover:border-accent text-ink"
+                  >
+                    <PhoneCall className="w-3 h-3 text-accent" />
+                    <span>{st.name}</span>
+                    <span className="font-mono text-ink-muted">({st.corridor_km.toFixed(1)} km)</span>
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </Card>

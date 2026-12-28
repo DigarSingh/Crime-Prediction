@@ -1,37 +1,43 @@
-# CrimeSafe AI v3.1 — Public Safety Intelligence & Emergency Response
+# CrimeSafe AI v3.3 — Public Safety Intelligence & Emergency Response
 
 [![CI](https://github.com/DigarSingh/Crime-Prediction/actions/workflows/ci.yml/badge.svg)](https://github.com/DigarSingh/Crime-Prediction/actions/workflows/ci.yml)
 [![Live Frontend](https://img.shields.io/badge/Live%20App-Vercel-175c76?logo=vercel&logoColor=white)](https://crime-prediction-india.vercel.app)
 [![Backend API](https://img.shields.io/badge/API-Render-186954?logo=render&logoColor=white)](https://crimesafe-backend.onrender.com/api/health)
+[![Database](https://img.shields.io/badge/DB-Neon%20Postgres%2018-00e599?logo=postgresql&logoColor=11222b)](https://neon.tech)
 [![Model Release](https://img.shields.io/badge/Model-v3.1.0-11222b?logo=github&logoColor=white)](https://github.com/DigarSingh/Crime-Prediction/releases/tag/v3.1.0)
-[![npm prod audit](https://img.shields.io/badge/npm%20prod%20audit-0%20vulns-186954)](https://github.com/DigarSingh/Crime-Prediction)
 
-**Live Demo:** https://crime-prediction-india.vercel.app · **API Health:** https://crimesafe-backend.onrender.com/api/health · **Ensemble Report:** https://crimesafe-backend.onrender.com/api/ncrb/ensemble-report
+**Live Demo:** https://crime-prediction-india.vercel.app · **API Health:** https://crimesafe-backend.onrender.com/api/health · **Neon Edge Health:** https://crime-prediction-india.vercel.app/neon-api/health · **Ensemble Report:** https://crimesafe-backend.onrender.com/api/ncrb/ensemble-report
 
-Transparent, privacy-first public-safety analytics, multi-scale BallTree geospatial risk estimation, official NCRB hybrid ensemble forecasting, deterministic safe-corridor routing, and bilingual emergency precinct lookup for Indian cities.
+Transparent, privacy-first public-safety analytics, multi-scale BallTree geospatial risk estimation, official NCRB hybrid ensemble forecasting, deterministic OSRM safe-corridor routing, **10-language Indian UI**, **Neon Cloud platform integration**, and verified emergency precinct lookup for Indian cities.
 
 ---
 
-## Architecture Overview
+## Architecture Overview (v3.3)
 
 ```mermaid
 flowchart LR
-    UI["React 18 + Vite 6 + Tailwind SPA\n(Light / Night Watch · EN/HI · PWA)"] -->|Axios JSON + HttpOnly Session| API["Flask 3.1 App Factory\n(8 Blueprints + Rate Limiter)"]
-    API --> DB[("SQLAlchemy 2.0\nSQLite local / PostgreSQL prod")]
-    API --> GEO["BallTree Geospatial Engine\n(500m / 1km / 3km / 5km + Nominatim cache)"]
-    API --> ML["Leak-Free ML Service\n(Calibrated LogReg + Ridge Volume)"]
-    API --> NCRB["NCRB Hybrid Ensemble Service\n(OOF SLSQP Weighted + Live What-If)"]
-    API --> RTE["Deterministic Route Scorer\n(OSRM / Local Geodesic)"]
-    GEO --> CSV[("processed_crime_data_india.csv\n40,980 rows (40,160 base + 820 DDN ext.)")]
-    NCRB --> NCRBDATA[("ncrb_district_2017_2022.csv\n4,408 rows · 36 states · 799 districts")]
+    UI["React 18 + Vite 6 + Tailwind SPA\n(10 Indian Langs · 5 Basemaps · PWA v2)"] -->|Axios JSON + HttpOnly / Bearer| API["Flask 3.1 API (Render)\n(8 Blueprints + Rate Limiter)"]
+    UI -->|Same-Origin /neon-api & /neon-auth| EDGE["Vercel Rewrites"]
+    UI -.->|WSS live push / 15s fallback| RT["Neon Realtime"]
+    EDGE --> FN["Neon Function: safetyapi\n(Node 24 · pg + attachDatabasePool)"]
+    API -->|Pooled DATABASE_URL / Direct DDL| PG[("Neon PostgreSQL 18.7\n12 Tables · GIN FTS Index")]
+    FN --> PG
+    FN --> AUTH["Neon Auth (Better Auth + JWKS)"]
+    FN --> AI["Neon AI Gateway\n(77 catalog models)"]
+    CRON["Neon Schedule Trigger\n(0 3 * * 1 UTC)"] --> FN
+    API --> GEO["BallTree Geospatial Engine\n(500m / 1km / 3km / 5km)"]
+    API --> NCRB["NCRB Hybrid Ensemble\n(OOF SLSQP + Live What-If)"]
+    API --> RTE["OSRM / Local Geodesic Router"]
 ```
 
-### Key Highlights (v3.1 Audit, Official NCRB Data & Hybrid Ensemble)
-- **Modular Flask 3.1 Backend (`backend/app_pkg/`)**: 8 Blueprints (`health`, `prediction`, `spatial`, `emergency`, `analytics`, `preferences`, `admin`, `ncrb`), SQLAlchemy 2.0 persistence (reports, SOS logs, prediction history, saved locations, uploads, admin users/sessions, audit logs, police station directory), security headers, sliding-window rate limiting, restricted CORS, and non-blocking background scheduler.
-- **Zero Hardcoded Secrets & Real Auth**: Removed the `X-Admin-Key` header-omission bypass and client-side hardcoded passwords (`crimesafe-admin-secret-2026`, `admin123`). Admin Console uses scrypt-hashed server credentials + SHA-256-hashed opaque DB session tokens in HttpOnly cookies.
-- **Official NCRB ETL & Hybrid Ensemble Learning**: Cleaned official NCRB district archives (`2017–2022`, 25 categories, 4,408 merged district-year rows across 36 states/UTs + `2001–2014` IPC historical panel of 10,186 rows, skipping duplicate `archive (4)`). Replaced random K-fold panel leakage with **Expanding-Window Temporal CV** (`[2018]→2019`, `[2018–19]→2020`, `[2018–20]→2021`), benchmarked 8 regressors + 6 classifiers across Equal Mean, OOF-Weighted SLSQP, Stacking Meta-Learner, and Temporal 2021 Blending, and deployed the auto-selected unified bundle (`models/ncrb_hybrid_ensemble.pkl`, `29.1 MB`, SHA-256 verified) with live scenario inference (`POST /api/ncrb/predict`).
-- **Rebuilt Legacy Dataset & Honest ML Benchmarks**: Fixed the `MM-DD-YYYY` date-parsing bug that corrupted **24,320 / 40,160 rows (60.6%)** into `2022-01-01`; removed Dehradun's biased 9-crime sample; eliminated future BallTree leakage; removed all hardcoded fake analytics (`99.02%` accuracy, fake hourly curve, `random.uniform` route scores); benchmarked 6 classifiers + 4 daily-volume regressors against Dummy baselines.
-- **Civic Gazette Operations Atlas UI (Vite + PWA + Bilingual Emergency):** Migrated from deprecated Create React App (`react-scripts@5.0.1`) to **Vite 6 + Vitest 3 + Playwright** (`1,322` dead packages removed; production `npm audit --omit=dev` dropped from `76` → **`0`** after upgrading to `react-router-dom` v7; main entry chunk shrunk from `78.83 kB` → `26.88 kB` gzipped). Includes deep pine-slate navigation rail, Daylight & Night Watch themes, `Public Sans` + `JetBrains Mono`, offline 36-state/UT **India Choropleth Risk Map**, **side-by-side district comparison (up to 3)**, `/ncrb` live hybrid ensemble what-if simulator, **English / Hindi (`EN | हिं`) emergency toggle**, and offline shell service worker (`sw.js`).
+### Key Highlights (v3.1 – v3.3)
+- **Full Neon Cloud Integration (`neon.ts`, `functions/safetyapi.ts`)**: Pooled vs direct (`DATABASE_URL_UNPOOLED`) PostgreSQL 18.7 connection management (`12` tables + `idx_police_stations_fts` GIN index), Node 24 serverless Function with `pg` + `attachDatabasePool`, **Neon Realtime** live query sealing with visibility-aware `15s` same-origin proxy fallback, additive **Neon Auth** citizen sessions (cross-device `citizen_watchlist`), **Neon AI Gateway** contextual brief/triage endpoints, and a live weekly **Neon Function Trigger** (`weekly-safety-digest`, `0 3 * * 1` UTC).
+- **ISP-Resilient Same-Origin Proxying (`frontend/vercel.json`)**: `/neon-api/*` and `/neon-auth/*` rewrite through Vercel to `safetyapi` so visitors on networks whose DNS blocks `*.aws.neon.tech` stay online with zero browser changes.
+- **10 Major Indian Languages (`frontend/src/i18n/`)**: Native-script switcher across desktop sidebar, mobile header, and Emergency page (`en`, `hi`, `bn`, `mr`, `ta`, `te`, `gu`, `kn`, `pa`, `ml`) with persistent `localStorage` and `<html lang>`.
+- **Full Map Controls & 5 Key-Free Basemaps (`MapHelpers.js`)**: Zoom `+/-`, **Locate Me** (GPS + accuracy circle), **Reset View**, **Fullscreen**, metric **Scale Bar**, **5 watermark-free basemaps** (`Street`, `Light`, `Dark` via OSM CSS filters, `Satellite` via Esri, `Terrain` via OpenTopoMap), overlay toggles (`Geofences`, `Verified Reports`, `Include pending`, `Police Stations`), and **free-text / pick-on-map Safe Route Planner** with nearby corridor police stations.
+- **Offline-Safe Network-First PWA (`frontend/public/sw.js` v2)**: Network-first HTML navigations ensure deployments appear immediately while excluding `/api/`, `/neon-api/`, and `/neon-auth/` from cache.
+- **Cross-Origin Admin Auth Hardening**: `SameSite=None; Secure` cookies in production + `sessionStorage` Bearer fallback (`POST /api/auth/login`), scrypt password hashing, duplicate report hints (`≤1.5 km`, `≤24h`), and rule-based triage chips.
+- **Official NCRB ETL & Hybrid Ensemble Learning**: 4,408 merged district-year rows (2017–2022, 36 states/UTs) + 2001–2014 IPC panel (10,186 rows), **Expanding-Window Temporal CV**, 36 lazy-loaded district GeoJSON drill-down files, printable/PDF district briefings (`@media print`), and downloadable `2023+` actuals drift template CSV.
 
 ---
 
@@ -149,8 +155,13 @@ docker compose up --build -d
   - `ENSEMBLE_MODEL_SHA256=f007e7b7f34151b9eceb07f5a958cbd968b325ae35fc19bb5b48fa6bd3c60a8a`
   - Startup downloads over HTTPS with a 100 MB cap and verifies SHA-256 before unpickling (CSV analytics stay online even if omitted).
 
-### Permanent Database & Uptime Monitoring
-- **Database persistence (avoid Render 30-day free Postgres expiry):** Create a permanent free PostgreSQL database on [Neon](https://neon.tech) or [Supabase](https://supabase.com), copy its `postgres://...` connection string, and update `DATABASE_URL` in Render → `crimesafe-backend` → **Environment** (`app_pkg/db.py` normalizes `postgres://` and `postgresql://` to `postgresql+psycopg2://` automatically). Alternatively, upgrade `crimesafe-db` on Render before day 30.
+### Permanent Database, Neon Setup & Custom Domain Checklist
+- **Neon Cloud Services:** Link and deploy via `neon deploy --env .env`. Schema migrations live in `backend/migrations/001_init_neon.sql` and `002_v33_features.sql` (idempotent, RLS off for Realtime). On Render set pooled `DATABASE_URL` + direct `DATABASE_URL_UNPOOLED`; on Vercel set public `VITE_NEON_FUNCTION_URL=/neon-api`, `VITE_NEON_AUTH_URL=/neon-auth`, and `VITE_NEON_REALTIME_URL`.
+- **Custom Domain (4-step checklist):**
+  1. Attach your domain in **Vercel → Project → Settings → Domains** (add DNS CNAME/A records).
+  2. Append `https://yourdomain.com` to **`CORS_ORIGINS`** in Render (`crimesafe-backend` → Environment).
+  3. Run `neon neon-auth domain add https://yourdomain.com` and add `https://yourdomain.com` to `EXTRA_ALLOWED_ORIGINS` on `safetyapi` (plus `preview.realtime.allowedOrigins` in `neon.ts` and redeploy).
+  4. Verify `https://yourdomain.com/neon-api/health` and `/api/health` CORS headers.
 - **Free uptime alerts:** Add an HTTP/Keyword monitor in [UptimeRobot](https://uptimerobot.com) or [Better Stack](https://betterstack.com/uptime) targeting `https://crimesafe-backend.onrender.com/api/health` (interval `5 min`, expected status `200`, keyword `"healthy"`).
 
 ---
@@ -195,6 +206,12 @@ npm run test:e2e   # requires backend on :5000 and frontend on :3000
 | `GET` | `/api/admin/overview`, `/api/admin/audit-logs` | Admin | Reports, SOS, uploads, and audit log viewer |
 | `PATCH` | `/api/admin/reports/<id>`, `/api/admin/sos/<id>` | Admin | Report moderation & SOS lifecycle status |
 | `POST` | `/upload` / `/api/upload` | Admin | Validated CSV ingestion (UTF-8, 10 MB cap, safe path) |
+| `GET` | `/api/ncrb/actuals-template` | Public | Downloadable 2023+ actuals CSV template for drift scoring |
+| `GET` | `/neon-api/health`, `/neon-api/stations?q=`, `/neon-api/reports`, `/neon-api/digests` | Public (Neon Edge) | Neon Postgres 18 health, GIN FTS search, public reports, weekly digests |
+| `POST` | `/neon-api/reports/live`, `/neon-api/stats/live` | Public (Neon Edge) | Seals deterministic read-only queries for Neon Realtime |
+| `GET/POST/DELETE` | `/neon-api/watchlist` | Neon Auth JWT | Cross-device citizen saved districts/cities |
+| `GET` / `POST` | `/neon-api/ai/status`, `/ai/brief`, `/ai/triage` | Public / JWT | Neon AI Gateway status & contextual EN/HI briefs (requires prepaid credits) |
+| `POST` | `/neon-api/cron/weekly-digest` | Neon Trigger | Scheduled Monday `03:00 UTC` digest writer (`parseTriggerDelivery`) |
 
 ---
 

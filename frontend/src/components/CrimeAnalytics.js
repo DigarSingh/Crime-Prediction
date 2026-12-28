@@ -336,7 +336,7 @@ export default function CrimeAnalytics() {
         </div>
 
         <div className="space-y-2">
-          <h3 className="text-sm font-bold text-ink">Task A — Violent-Share Classifier Comparison (Temporal Holdout 2024)</h3>
+          <h3 className="text-sm font-bold text-ink">{t.anViolentTitle}</h3>
           <div className="overflow-x-auto border border-line rounded-md">
             <table className="w-full text-xs text-left">
               <thead className="bg-subtle text-ink-secondary border-b border-line">
@@ -368,7 +368,7 @@ export default function CrimeAnalytics() {
         </div>
 
         <div className="space-y-2">
-          <h3 className="text-sm font-bold text-ink">Task B — Daily City Incident Volume Forecaster (Regression, 2024 Holdout)</h3>
+          <h3 className="text-sm font-bold text-ink">{t.anVolumeTitle}</h3>
           <div className="overflow-x-auto border border-line rounded-md">
             <table className="w-full text-xs text-left">
               <thead className="bg-subtle text-ink-secondary border-b border-line">

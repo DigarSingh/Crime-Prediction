@@ -396,10 +396,10 @@ export default function PredictionForm() {
       <form onSubmit={handlePredict} className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="xl:col-span-5 space-y-5">
           <Card padding="p-5" className="space-y-4">
-            <h2 className="text-sm font-bold text-ink">Parameters</h2>
+            <h2 className="text-sm font-bold text-ink">{t.predParamsTitle}</h2>
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-ink-secondary">Location</span>
+                <span className="text-xs font-semibold text-ink-secondary">{t.predLocationLabel}</span>
                 <Button variant="secondary" size="sm" onClick={detectGps}>
                   <Crosshair className="w-3.5 h-3.5" />
                   {t.useGps}
@@ -407,7 +407,7 @@ export default function PredictionForm() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="pred-lat" className="block text-xs font-semibold text-ink-secondary mb-1">Latitude</label>
+                  <label htmlFor="pred-lat" className="block text-xs font-semibold text-ink-secondary mb-1">{t.predLatLabel}</label>
                   <input
                     id="pred-lat"
                     type="number"
@@ -419,7 +419,7 @@ export default function PredictionForm() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="pred-lon" className="block text-xs font-semibold text-ink-secondary mb-1">Longitude</label>
+                  <label htmlFor="pred-lon" className="block text-xs font-semibold text-ink-secondary mb-1">{t.predLonLabel}</label>
                   <input
                     id="pred-lon"
                     type="number"
@@ -455,7 +455,7 @@ export default function PredictionForm() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="pred-date" className="block text-xs font-semibold text-ink-secondary mb-1">Date</label>
+                <label htmlFor="pred-date" className="block text-xs font-semibold text-ink-secondary mb-1">{t.predDateLabel}</label>
                 <input
                   id="pred-date"
                   type="date"
@@ -467,7 +467,7 @@ export default function PredictionForm() {
               </div>
               <div>
                 <label htmlFor="pred-time" className="flex items-center justify-between text-xs font-semibold text-ink-secondary mb-1">
-                  <span>Time (24h)</span>
+                  <span>{t.predTimeLabel}</span>
                   {isNight && <Badge tone="high">Night</Badge>}
                 </label>
                 <input
@@ -508,7 +508,7 @@ export default function PredictionForm() {
           {/* Signature Geodesic Radius Matrix */}
           <Card padding="p-0" className="overflow-hidden">
             <div className="px-4 py-3 border-b border-line flex items-center justify-between">
-              <h2 className="text-xs font-bold text-ink">Geodesic Multi-Scale Radius Matrix</h2>
+              <h2 className="text-xs font-bold text-ink">{t.predRadiusMatrixTitle}</h2>
               {localSummary && (
                 <Badge
                   tone={
@@ -560,7 +560,7 @@ export default function PredictionForm() {
         <div className="xl:col-span-7 space-y-5">
           <Card padding="p-3" className="space-y-2.5">
             <div className="flex items-center justify-between px-1 text-xs text-ink-secondary">
-              <span>Click anywhere on the map to move the target pin</span>
+              <span>{t.predMapClickHint}</span>
               <div className="flex items-center gap-3 font-mono text-[11px]">
                 <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#be3422]" />500m</span>
                 <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#175c76]" />1km</span>
@@ -643,7 +643,7 @@ export default function PredictionForm() {
           <Card padding="p-4" className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-bold text-ink inline-flex items-center gap-1.5">
-                <RouteIcon className="w-3.5 h-3.5 text-accent" /> Deterministic Safe Corridor Comparison
+                <RouteIcon className="w-3.5 h-3.5 text-accent" /> {t.predSafeRouteTitle}
               </h2>
               {routeResult && <Badge tone="neutral">{routeResult.provider.replace(/_/g, ' ')}</Badge>}
             </div>

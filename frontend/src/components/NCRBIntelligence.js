@@ -415,7 +415,7 @@ export default function NCRBIntelligence() {
       {driftState && (
         <Card padding="p-4" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="space-y-0.5">
-            <strong className="text-ink">2023+ Actuals Drift Monitor:</strong>{' '}
+            <strong className="text-ink">{t.ncrbDriftLabel}</strong>{' '}
             {driftState.status === 'AWAITING_ACTUALS' ? (
               <span className="text-ink-secondary">
                 Awaiting official post-2022 NCRB release. Upload via <code className="font-mono text-[11px]">POST /api/admin/ncrb/ingest-actuals</code> or <code className="font-mono text-[11px]">backend/ingest_ncrb_actuals.py</code> to score live drift vs stored 2023 forecasts.
@@ -705,7 +705,7 @@ export default function NCRBIntelligence() {
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line">
             <div className="flex items-center gap-2">
               <GitCompare className="w-4 h-4 text-accent" />
-              <h2 className="text-base font-bold text-ink">Side-by-Side District Comparison ({compareItems.length}/3)</h2>
+              <h2 className="text-base font-bold text-ink">{t.ncrbCompareTitle} ({compareItems.length}/3)</h2>
             </div>
             <Button variant="secondary" size="sm" onClick={() => setCompareItems([])}>
               Clear All
@@ -789,7 +789,7 @@ export default function NCRBIntelligence() {
             <Sliders className="w-5 h-5 text-accent mt-0.5 shrink-0" />
             <div>
               <h2 className="text-base font-bold text-ink">
-                Live Hybrid Ensemble What-If Simulator{selectedDetail ? ` — ${selectedDetail.forecast.district_name}` : ''}
+                {t.ncrbSimTitle}{selectedDetail ? ` — ${selectedDetail.forecast.district_name}` : ''}
               </h2>
               <p className="text-xs text-ink-secondary mt-0.5">
                 Perturb prior-year reported crime volume and execute the live serialized hybrid ensemble (<code className="font-mono text-[11px]">POST /api/ncrb/predict</code>) to inspect individual base-model disagreement, conformal 90% PI, entropy, and latency.
@@ -1252,7 +1252,7 @@ export default function NCRBIntelligence() {
         <Card padding="p-5" className="space-y-4">
           <div className="flex items-start justify-between">
             <div>
-              <h2 className="text-sm font-bold text-ink">Long-Run Historical IPC Archive (2001–2014)</h2>
+              <h2 className="text-sm font-bold text-ink">{t.ncrbArchiveTitle}</h2>
               <p className="text-xs text-ink-secondary">{formatNumber(historical.rows)} cleaned district-year rows (TOTAL summary rows excluded; archive (4) duplicate skipped)</p>
             </div>
             <Badge tone="neutral">Archive 3</Badge>

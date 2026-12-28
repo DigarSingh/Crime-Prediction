@@ -8,6 +8,10 @@ const ALLOWED_ORIGINS = new Set([
   "https://crime-prediction-india.vercel.app",
   "http://localhost:3000",
   "http://127.0.0.1:3000",
+  ...(process.env.EXTRA_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((s) => s.trim().replace(/\/+$/, ""))
+    .filter((s) => s.startsWith("https://") || s.startsWith("http://localhost")),
 ]);
 
 const RAW_DATABASE_URL = process.env.DATABASE_URL ?? "";

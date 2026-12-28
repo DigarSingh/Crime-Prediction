@@ -232,8 +232,8 @@ export default function NeonServicesCard() {
       </div>
 
       <p className="text-xs text-ink-secondary leading-relaxed">
-        Admin access remains on the backend scrypt session system. Neon Auth optionally authenticates citizen sessions for the branch-scoped AI Safety Brief endpoint.
-        {health?.table_count ? ` Connected database hosts ${health.table_count} tables on branch ${health.branch || 'production'}.` : ''}
+        {t.neonAdminNote}
+        {health?.table_count ? ` (${health.table_count} tables · ${health.branch || 'production'})` : ''}
       </p>
 
       {health?.status === 'unreachable' && (
@@ -388,7 +388,7 @@ export default function NeonServicesCard() {
           </form>
           {watchMsg && <p className="text-[11px] text-risk-high">{watchMsg}</p>}
           {watchlist.length === 0 ? (
-            <p className="text-[11px] text-ink-muted">No watched locations yet. Save one here or from any district dossier on NCRB District ML.</p>
+            <p className="text-[11px] text-ink-muted">{t.neonWatchEmpty}</p>
           ) : (
             <ul className="divide-y divide-line border border-line rounded-md text-xs">
               {watchlist.map((item) => (
@@ -416,7 +416,7 @@ export default function NeonServicesCard() {
           </h3>
           {digests.length === 0 ? (
             <p className="text-[11px] text-ink-muted">
-              Scheduled Mondays at 03:00 UTC via Neon Function Trigger (<code className="font-mono">0 3 * * 1</code>). No digest snapshots recorded yet.
+              {t.neonDigestsScheduled}
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

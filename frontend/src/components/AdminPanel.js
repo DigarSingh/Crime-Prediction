@@ -403,7 +403,7 @@ export default function AdminPanel() {
 
         <Card padding="p-5" className="space-y-2.5 text-xs">
           <div className="flex items-center gap-2 font-bold text-ink text-sm">
-            <ShieldCheck className="w-4 h-4 text-risk-low" /> Model Governance
+            <ShieldCheck className="w-4 h-4 text-risk-low" /> {t.adminModelGov}
           </div>
           <p className="text-ink-secondary"><strong>Active model:</strong> {modelInfo?.model_name || '—'}</p>
           <p className="text-ink-secondary"><strong>Features:</strong> {modelInfo?.feature_count ?? 0} pre-crime inputs</p>
