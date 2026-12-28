@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -73,7 +73,18 @@ def init_db(database_url: str | None = None) -> None:
     # Import models so metadata is populated
     from app_pkg import models  # noqa: F401
 
-    Base.metadata.create_all(bind=_engine)
+    if _engine.dialect.name == "postgresql":
+        # Serialize schema bootstrap across concurrent Gunicorn workers / deploys.
+        with _engine.connect() as conn:
+            conn.execute(text("SELECT pg_advisory_lock(7249101)"))
+            try:
+                Base.metadata.create_all(bind=conn)
+                conn.commit()
+            finally:
+                conn.execute(text("SELECT pg_advisory_unlock(7249101)"))
+                conn.commit()
+    else:
+        Base.metadata.create_all(bind=_engine)
 
 
 def get_session() -> Session:

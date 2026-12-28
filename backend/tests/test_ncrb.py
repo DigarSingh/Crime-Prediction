@@ -144,7 +144,7 @@ class TestNCRBIntegration:
         monkeypatch.setattr(ns.requests, "get", lambda *a, **kw: _FakeResp())
         assert _ensure_ensemble_artifact(dest, url="https://example.com/m.pkl", expected_sha256="0" * 64) is False
         assert not dest.exists()
-        assert not dest.with_suffix(".pkl.part").exists()
+        assert not list(tmp_path.glob("*.part"))
 
     def test_ncrb_historical_2001_2014(self, client):
         h = client.get("/api/ncrb/historical").get_json()

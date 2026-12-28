@@ -76,7 +76,7 @@ def _ensure_ensemble_artifact(eb_path: Path, url: str | None = None, expected_sh
     expected = (expected_sha256 if expected_sha256 is not None else Config.ENSEMBLE_MODEL_SHA256).strip().lower()
     max_bytes = 100 * 1024 * 1024
     eb_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = eb_path.with_suffix(".pkl.part")
+    tmp_path = eb_path.with_name(f"{eb_path.name}.{os.getpid()}.part")
 
     try:
         logger.info("Downloading NCRB hybrid ensemble artifact from configured HTTPS URL...")
