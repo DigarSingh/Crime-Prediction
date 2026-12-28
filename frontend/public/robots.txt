@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://crime-prediction-india.vercel.app/sitemap.xml

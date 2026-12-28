@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api, API_URL, extractErrorMessage } from '../api/client';
+import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
@@ -47,6 +48,7 @@ function MapClickHandler({ onPick }) {
 
 export default function PredictionForm() {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const { notify } = useToast();
   const tile = getTileConfig(theme);
 
@@ -293,17 +295,17 @@ export default function PredictionForm() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Localized Risk Prediction"
-        description="Evaluate neighborhood incident density across 500m, 1km, 3km, and 5km BallTree radii with calibrated pre-crime estimation, uncertainty intervals, and deterministic route comparison."
+        title={t.predTitle}
+        description={t.predDesc}
         actions={
           <>
             <Button variant="secondary" size="sm" onClick={saveFavorite}>
               <BookmarkPlus className="w-3.5 h-3.5" />
-              Save Location
+              {t.saveLocation}
             </Button>
             <Button variant="secondary" size="sm" onClick={detectGps}>
               <Crosshair className="w-3.5 h-3.5" />
-              Use GPS
+              {t.useGps}
             </Button>
           </>
         }
@@ -477,7 +479,7 @@ export default function PredictionForm() {
 
             <Button type="submit" size="lg" className="w-full" disabled={loading}>
               <Navigation className="w-4 h-4" />
-              {loading ? 'Running Spatial Model...' : 'Compute Localized Risk Estimate'}
+              {loading ? t.computingRisk : t.computeRisk}
             </Button>
           </Card>
 

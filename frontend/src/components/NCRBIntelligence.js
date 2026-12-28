@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, API_URL, extractErrorMessage } from '../api/client';
+import { useLanguage } from '../context/LanguageContext';
 import { formatNumber } from '../utils/format';
 import { useChartTheme } from './CrimeCharts';
 import IndiaChoroplethMap from './IndiaChoroplethMap';
@@ -106,9 +107,11 @@ function DiversityTable({ title, subtitle, models, matrix, mode }) {
 
 export default function NCRBIntelligence() {
   const ct = useChartTheme();
+  const { t } = useLanguage();
   const [overview, setOverview] = useState(null);
   const [metrics, setMetrics] = useState(null);
   const [ensembleReport, setEnsembleReport] = useState(null);
+  const [driftState, setDriftState] = useState(null);
   const [states, setStates] = useState([]);
   const [districts, setDistricts] = useState([]);
   const [historical, setHistorical] = useState(null);
@@ -132,18 +135,20 @@ export default function NCRBIntelligence() {
     setLoading(true);
     setError(null);
     try {
-      const [ovRes, mRes, stRes, hRes, ensRes] = await Promise.all([
+      const [ovRes, mRes, stRes, hRes, ensRes, drRes] = await Promise.all([
         api.get('/api/ncrb/overview'),
         api.get('/api/ncrb/metrics'),
         api.get('/api/ncrb/states'),
         api.get('/api/ncrb/historical'),
         api.get('/api/ncrb/ensemble-report').catch(() => null),
+        api.get('/api/ncrb/drift-report').catch(() => null),
       ]);
       setOverview(ovRes.data);
       setMetrics(mRes.data?.metrics || null);
       setStates(stRes.data?.states || []);
       setHistorical(hRes.data || null);
       setEnsembleReport(ensRes?.data?.report || null);
+      setDriftState(drRes?.data || null);
       const top = ovRes.data?.top_districts?.[0];
       if (top) {
         api
@@ -244,18 +249,18 @@ export default function NCRBIntelligence() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Official NCRB District Intelligence & Hybrid Ensemble Forecasts"
-        description="Real district-level crime records from official NCRB archives (2017–2022 across 25 categories + 2001–2014 historical IPC panel), evaluated via strictly causal Expanding-Window Temporal CV with hybrid ensemble learning."
+        title={t.ncrbTitle}
+        description={t.ncrbDesc}
         actions={
           <>
             <a
               href={exportUrl}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line-strong bg-surface hover:bg-subtle text-xs font-semibold text-ink"
             >
-              <Download className="w-3.5 h-3.5" /> Export 2023 Forecasts CSV
+              <Download className="w-3.5 h-3.5" /> {t.exportCsv}
             </a>
             <Button variant="secondary" size="sm" onClick={loadOverview} disabled={loading}>
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> {t.refresh}
             </Button>
           </>
         }
@@ -392,10 +397,33 @@ export default function NCRBIntelligence() {
         </div>
         <IndiaChoroplethMap
           states={states}
+          districts={districts}
           selectedState={stateFilter}
           onSelectState={(st) => setStateFilter(st)}
+          onSelectDistrict={(d) => inspectDistrict(d)}
         />
       </Card>
+
+      {/* Out-of-Sample Forecast Drift Monitor (2023+ Actuals) */}
+      {driftState && (
+        <Card padding="p-4" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="space-y-0.5">
+            <strong className="text-ink">2023+ Actuals Drift Monitor:</strong>{' '}
+            {driftState.status === 'AWAITING_ACTUALS' ? (
+              <span className="text-ink-secondary">
+                Awaiting official post-2022 NCRB release. Upload via <code className="font-mono text-[11px]">POST /api/admin/ncrb/ingest-actuals</code> or <code className="font-mono text-[11px]">backend/ingest_ncrb_actuals.py</code> to score live drift vs stored 2023 forecasts.
+              </span>
+            ) : (
+              <span className="text-ink-secondary font-mono">
+                {driftState.report?.actuals_year} matched {driftState.report?.matched_districts} dist. · R²(log)={driftState.report?.metrics?.r2_log} · PI90={(driftState.report?.metrics?.pi90_actual_coverage * 100).toFixed(1)}% · TierAcc={(driftState.report?.metrics?.tier_accuracy * 100).toFixed(1)}%
+              </span>
+            )}
+          </div>
+          <Badge tone={driftState.status === 'OK' ? 'low' : driftState.status === 'DRIFT_WARNING' ? 'med' : driftState.status === 'RETRAIN_RECOMMENDED' ? 'high' : 'neutral'} className="shrink-0 whitespace-nowrap">
+            {driftState.status}
+          </Badge>
+        </Card>
+      )}
 
       {/* District Explorer + Selected District Dossier */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">

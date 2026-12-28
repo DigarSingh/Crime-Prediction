@@ -10,6 +10,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api, extractErrorMessage } from '../api/client';
+import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import { downloadBlob } from '../utils/export';
 import { formatNumber, formatTimestamp } from '../utils/format';
@@ -17,6 +18,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton, Stat
 
 export default function AdminPanel() {
   const { notify } = useToast();
+  const { t } = useLanguage();
   const [authState, setAuthState] = useState({ loading: true, configured: true, authenticated: false, user: null });
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
@@ -158,8 +160,8 @@ export default function AdminPanel() {
     return (
       <div className="max-w-md mx-auto py-8 space-y-6">
         <PageHeader
-          title="Admin Sign In"
-          description="Server-verified HttpOnly session required for dataset ingestion, report moderation, SOS tracking, and audit logs."
+          title={t.adminTitle}
+          description={t.adminDesc}
         />
         <Card padding="p-6" className="space-y-4">
           <div className="flex items-center gap-2.5 text-sm font-bold text-ink">

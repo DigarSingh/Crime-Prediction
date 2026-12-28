@@ -1,0 +1,39 @@
+name: NCRB Actuals Drift Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      actuals_csv_path:
+        description: "Path to 2023+ official NCRB CSV relative to repo root"
+        required: true
+        type: string
+      retrain:
+        description: "Retrain hybrid ensemble after scoring drift"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  score-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend deps
+        working-directory: backend
+        run: |
+          grep -v '^xgboost' requirements.txt > /tmp/req-cpu.txt
+          pip install -r /tmp/req-cpu.txt "xgboost-cpu>=3.4.0,<3.5.0"
+      - name: Score actuals against 2023 forecasts
+        run: |
+          if [ "${{ inputs.retrain }}" = "true" ]; then
+            python backend/ingest_ncrb_actuals.py "${{ inputs.actuals_csv_path }}" --append --retrain
+          else
+            python backend/ingest_ncrb_actuals.py "${{ inputs.actuals_csv_path }}"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncrb-drift-report
+          path: backend/models/ncrb_drift_report.json

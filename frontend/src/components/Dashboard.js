@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { api, extractErrorMessage } from '../api/client';
+import { useLanguage } from '../context/LanguageContext';
 import { formatNumber, formatTimestamp } from '../utils/format';
 import CrimeCharts from './CrimeCharts';
 import CrimeHeatmap from './CrimeHeatmap';
@@ -25,6 +26,7 @@ import {
 } from './ui';
 
 export default function Dashboard() {
+  const { t } = useLanguage();
   const [stats, setStats] = useState(null);
   const [extStats, setExtStats] = useState(null);
   const [modelInfo, setModelInfo] = useState(null);
@@ -65,27 +67,27 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Operations Overview"
-        description="Live summary of indexed incident records, spatial geofences, emergency readiness, and transparent model diagnostics across Indian jurisdictions."
+        title={t.dashTitle}
+        description={t.dashDesc}
         actions={
           <>
             <Button variant="secondary" size="sm" onClick={loadData} disabled={loading}>
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
+              {t.refresh}
             </Button>
             <Link
               to="/predict"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#175c76] hover:bg-[#11475c] text-white text-sm font-semibold transition-colors"
             >
               <Compass className="w-4 h-4" />
-              Run Risk Check
+              {t.runRiskCheck}
             </Link>
             <Link
               to="/emergency"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#be3422] hover:bg-[#9f291a] text-white text-sm font-semibold transition-colors"
             >
               <PhoneCall className="w-4 h-4" />
-              Emergency 112
+              {t.emergencyBtn}
             </Link>
           </>
         }
@@ -106,24 +108,24 @@ export default function Dashboard() {
         ) : (
           <>
             <StatCell
-              label="Indexed Incident Records"
+              label={t.kpiIndexed}
               value={formatNumber(stats?.total_crimes)}
               detail={`${formatNumber(stats?.raw_crimes)} base + ${formatNumber(stats?.synthetic_extension_crimes)} Dehradun ext.`}
             />
             <StatCell
-              label="Monitored Geofences"
+              label={t.kpiGeofences}
               value={formatNumber(stats?.high_risk_zones)}
               tone="med"
               detail={`${stats?.cities_count ?? 0} cities · ${stats?.reporting_period || '2020 - 2024'}`}
             />
             <StatCell
-              label="Historical Clearance"
+              label={t.kpiClearance}
               value={stats?.clearance_rate_pct != null ? `${stats.clearance_rate_pct.toFixed(1)}%` : '—'}
               tone="low"
               detail="Computed from Case Closed field"
             />
             <StatCell
-              label="NCRB ML Accuracy"
+              label={t.kpiNcrbAcc}
               value={
                 ncrbSummary?.model_summary?.tier_accuracy != null
                   ? `${(ncrbSummary.model_summary.tier_accuracy * 100).toFixed(1)}%`

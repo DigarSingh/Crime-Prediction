@@ -73,7 +73,7 @@ export default function Layout({ children }) {
         </div>
         <div className="min-w-0 leading-tight">
           <span className="block font-bold text-sm text-white tracking-tight truncate">CrimeSafe AI</span>
-          <span className="block text-[11px] text-[#8ea5b0] truncate">Civic Safety Atlas</span>
+          <span className="block text-[11px] text-[#8ea5b0] truncate">{t.brandSub}</span>
         </div>
       </div>
 
@@ -93,7 +93,7 @@ export default function Layout({ children }) {
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" strokeWidth={active ? 2.1 : 1.75} />
-              <span className="truncate">{label}</span>
+              <span className="truncate">{t.nav?.[path] || label}</span>
             </Link>
           );
         })}
@@ -117,7 +117,7 @@ export default function Layout({ children }) {
               }`}
               aria-hidden="true"
             />
-            {apiOnline === true ? 'API Online' : apiOnline === false ? 'API Offline' : 'Checking API'}
+            {apiOnline === true ? t.apiOnline : apiOnline === false ? t.apiOffline : t.apiChecking}
           </span>
           <div className="flex items-center gap-1">
             <button
@@ -220,14 +220,14 @@ export default function Layout({ children }) {
         <footer className="border-t border-line bg-surface/60 mt-auto">
           <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-ink-muted">
             <p>
-              <strong className="text-ink-secondary">Prediction is not accusation.</strong> Statistical estimates reflect indexed historical density for safety awareness only.
+              <strong className="text-ink-secondary">{t.footerCharterLead}</strong> {t.footerCharterText}
             </p>
             <div className="flex items-center gap-4 shrink-0">
               <Link to="/about" className="hover:text-ink transition-colors">
-                Methodology &amp; Ethics
+                {t.footerMethodology}
               </Link>
               <a href="tel:112" className="font-mono font-semibold text-risk-high hover:underline">
-                Helpline 112
+                {t.footerHelpline}
               </a>
             </div>
           </div>

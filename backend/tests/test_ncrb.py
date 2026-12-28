@@ -146,6 +146,48 @@ class TestNCRBIntegration:
         assert not dest.exists()
         assert not list(tmp_path.glob("*.part"))
 
+    def test_drift_report_and_actuals_scoring(self, client, tmp_path):
+        from pathlib import Path
+
+        import pandas as pd
+
+        from ingest_ncrb_actuals import ingest_actuals_csv
+
+        # Read-only endpoint responds cleanly even before 2023 actuals exist
+        dr = client.get("/api/ncrb/drift-report")
+        assert dr.status_code == 200
+        assert dr.get_json()["success"] is True
+
+        # Admin-protected ingestion endpoint rejects unauthenticated uploads
+        assert client.post("/api/admin/ncrb/ingest-actuals").status_code == 401
+
+        # Unit test drift scoring in tmp_path (never modifies real data/models!)
+        fc_path = Path(__file__).resolve().parent.parent / "data" / "ncrb_district_forecasts_2023.csv"
+        fc = pd.read_csv(fc_path).head(40)
+        fake_actuals = pd.DataFrame(
+            {
+                "year": 2023,
+                "state_name": fc["state_name"],
+                "district_name": fc["district_name"],
+                "total_crimes": (fc["forecast_2023_total"] * 1.04).round().astype(int),
+            }
+        )
+        fake_csv = tmp_path / "actuals_2023.csv"
+        fake_actuals.to_csv(fake_csv, index=False)
+
+        d_dir = tmp_path / "data"
+        m_dir = tmp_path / "models"
+        d_dir.mkdir()
+        m_dir.mkdir()
+        fc.to_csv(d_dir / "ncrb_district_forecasts_2023.csv", index=False)
+
+        rep = ingest_actuals_csv(fake_csv, append_to_panel=False, retrain=False, data_dir=d_dir, models_dir=m_dir)
+        assert rep["matched_districts"] == 40
+        assert rep["drift_status"] == "OK"
+        assert rep["metrics"]["r2_log"] > 0.99
+        assert rep["metrics"]["pi90_actual_coverage"] >= 0.95
+        assert (m_dir / "ncrb_drift_report.json").exists()
+
     def test_ncrb_historical_2001_2014(self, client):
         h = client.get("/api/ncrb/historical").get_json()
         assert h["available"] is True

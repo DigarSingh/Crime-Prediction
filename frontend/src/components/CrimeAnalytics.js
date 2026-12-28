@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, Doughnut, Line } from 'react-chartjs-2';
 import { ArrowUpDown, Download, RefreshCw, Search } from 'lucide-react';
 import { api, API_URL, extractErrorMessage } from '../api/client';
+import { useLanguage } from '../context/LanguageContext';
 import { formatNumber } from '../utils/format';
 import { useChartTheme } from './CrimeCharts';
 import { Badge, Button, Card, ErrorState, PageHeader, Skeleton, StatCell } from './ui';
 
 export default function CrimeAnalytics() {
   const ct = useChartTheme();
+  const { t } = useLanguage();
   const [analytics, setAnalytics] = useState(null);
   const [modelInfo, setModelInfo] = useState(null);
   const [includeSynthetic, setIncludeSynthetic] = useState(true);
@@ -73,8 +75,8 @@ export default function CrimeAnalytics() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Incident Analytics & ML Diagnostics"
-        description="Every count, distribution, trend, and benchmark below is computed directly from processed_crime_data_india.csv and leak-free temporal/spatial evaluations — zero hardcoded fallbacks."
+        title={t.anTitle}
+        description={t.anDesc}
         actions={
           <>
             <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-line-strong bg-surface text-xs font-medium text-ink cursor-pointer">
@@ -93,7 +95,7 @@ export default function CrimeAnalytics() {
               <Download className="w-3.5 h-3.5" /> CSV
             </a>
             <Button variant="secondary" size="sm" onClick={loadData} disabled={loading}>
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> {t.refresh}
             </Button>
           </>
         }

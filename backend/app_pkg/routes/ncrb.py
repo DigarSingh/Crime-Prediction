@@ -5,11 +5,15 @@ from __future__ import annotations
 import csv
 import io
 import math
+import tempfile
+from pathlib import Path
 
-from flask import Blueprint, Response, current_app, jsonify, request
+from flask import Blueprint, Response, current_app, g, jsonify, request
 
+from app_pkg.auth import record_audit, require_admin
 from app_pkg.security import rate_limit, sanitize_csv_cell
 from config import Config
+from ingest_ncrb_actuals import ingest_actuals_csv
 
 bp = Blueprint("ncrb", __name__)
 
@@ -80,6 +84,43 @@ def ncrb_ensemble_report():
     svc = current_app.extensions["ncrb_service"]
     data = svc.get_ensemble_report()
     return jsonify(data), (200 if data.get("available") else 503)
+
+
+@bp.route("/api/ncrb/drift-report", methods=["GET"])
+def ncrb_drift_report():
+    svc = current_app.extensions["ncrb_service"]
+    return jsonify(svc.get_drift_report()), 200
+
+
+@bp.route("/api/admin/ncrb/ingest-actuals", methods=["POST"])
+@require_admin
+@rate_limit(Config.RATE_LIMIT_UPLOAD_PER_MIN, scope="ncrb-ingest")
+def ncrb_ingest_actuals():
+    """Admin-only validated 2023+ NCRB actuals ingestion & out-of-sample drift scorer."""
+    if "file" not in request.files:
+        return jsonify({"success": False, "error": "Multipart CSV file field 'file' is required."}), 400
+    f = request.files["file"]
+    if not f or not f.filename or not f.filename.lower().endswith(".csv"):
+        return jsonify({"success": False, "error": "Only .csv files are accepted."}), 400
+
+    append_flag = str(request.form.get("append", "false")).strip().lower() in {"1", "true", "yes"}
+    with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as tmp:
+        f.save(tmp.name)
+        tmp_path = Path(tmp.name)
+    try:
+        report = ingest_actuals_csv(tmp_path, append_to_panel=append_flag, retrain=False)
+        current_app.extensions["ncrb_service"].load()
+        record_audit(
+            g.admin["username"],
+            "NCRB_ACTUALS_INGESTED",
+            "ncrb_drift",
+            f"year={report['actuals_year']} matched={report['matched_districts']} status={report['drift_status']}",
+        )
+        return jsonify({"success": True, "report": report}), 200
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
 
 @bp.route("/api/ncrb/predict", methods=["POST"])

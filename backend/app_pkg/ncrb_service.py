@@ -116,6 +116,7 @@ class NCRBService:
         self.ipc_hist_df: pd.DataFrame | None = None
         self.metrics: dict[str, Any] = {}
         self.ensemble_report: dict[str, Any] = {}
+        self.drift_report: dict[str, Any] = {}
         self.ensemble_bundle: dict[str, Any] | None = None
         self._f23_lookup: dict[tuple[int, int], pd.Series] = {}
         self.available: bool = False
@@ -129,6 +130,7 @@ class NCRBService:
                 h_path = self.data_dir / "ncrb_ipc_2001_2014.csv"
                 m_path = self.models_dir / "ncrb_model_metrics.json"
                 em_path = self.models_dir / "ncrb_ensemble_metrics.json"
+                dr_path = self.models_dir / "ncrb_drift_report.json"
                 eb_path = self.models_dir / "ncrb_hybrid_ensemble.pkl"
 
                 if not (p_path.exists() and f_path.exists()):
@@ -149,6 +151,11 @@ class NCRBService:
                 if em_path.exists():
                     with open(em_path, "r", encoding="utf-8") as fh:
                         self.ensemble_report = json.load(fh)
+                if dr_path.exists():
+                    with open(dr_path, "r", encoding="utf-8") as fh:
+                        self.drift_report = json.load(fh)
+                else:
+                    self.drift_report = {}
                 if not eb_path.exists():
                     _ensure_ensemble_artifact(eb_path)
                 if eb_path.exists():
@@ -207,6 +214,20 @@ class NCRBService:
             "live_inference_ready": self.ensemble_bundle is not None,
             "report": self.ensemble_report,
         }
+
+    def get_drift_report(self) -> dict[str, Any]:
+        if not self.drift_report:
+            return {
+                "success": True,
+                "status": "AWAITING_ACTUALS",
+                "message": "No post-2022 official NCRB actuals ingested yet. Upload via /api/admin/ncrb/ingest-actuals or run backend/ingest_ncrb_actuals.py.",
+                "baseline_2022_reference": {
+                    "r2_log": self.ensemble_report.get("regression_ensemble", {}).get("selected_test_metrics", {}).get("r2_log"),
+                    "pi90_actual_coverage": self.ensemble_report.get("regression_ensemble", {}).get("conformal_pi90_coverage_2022"),
+                    "tier_accuracy": self.ensemble_report.get("classification_ensemble", {}).get("selected_test_metrics", {}).get("accuracy"),
+                },
+            }
+        return {"success": True, "status": self.drift_report.get("drift_status", "OK"), "report": self.drift_report}
 
     def predict_live(
         self,

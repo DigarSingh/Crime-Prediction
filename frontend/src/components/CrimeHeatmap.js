@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Circle, MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import { Crosshair, Layers, Search } from 'lucide-react';
 import { api, extractErrorMessage } from '../api/client';
+import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { formatCoord, formatNumber } from '../utils/format';
 import { createMarkerIcon, getTileConfig, MapViewSync } from './MapHelpers';
@@ -21,6 +22,7 @@ const REGION_PRESETS = [
 
 export default function CrimeHeatmap({ fullPage = false }) {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const [hotspots, setHotspots] = useState([]);
   const [geofences, setGeofences] = useState([]);
   const [reports, setReports] = useState([]);
@@ -209,8 +211,8 @@ export default function CrimeHeatmap({ fullPage = false }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Hotspot & Geofence Atlas"
-        description="Interactive spatial distribution of all 30 indexed Indian cities scaled by empirical record volume, dynamic geofence perimeters, and community safety reports."
+        title={t.hmTitle}
+        description={t.hmDesc}
         actions={
           <Button variant="secondary" size="sm" onClick={locateMe}>
             <Crosshair className="w-3.5 h-3.5" />

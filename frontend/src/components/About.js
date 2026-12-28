@@ -2,13 +2,15 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, ShieldAlert, XCircle } from 'lucide-react';
 import { Card, PageHeader } from './ui';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function About() {
+  const { t } = useLanguage();
   return (
     <article className="max-w-4xl space-y-6">
       <PageHeader
-        title="Methodology, Data Provenance & Ethics"
-        description="Complete transparency into how CrimeSafe AI parses data, guards against leakage, quantifies uncertainty, and protects user privacy."
+        title={t.aboutTitle}
+        description={t.aboutDesc}
       />
 
       <Card padding="p-6" className="space-y-3">
