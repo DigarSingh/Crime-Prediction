@@ -83,8 +83,12 @@ function corsHeaders(req: Request): Headers {
   const origin = req.headers.get("Origin");
   if (origin && ALLOWED_ORIGINS.has(origin)) {
     headers.set("Access-Control-Allow-Origin", origin);
-    headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    headers.set(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization, X-Neon-Client-Info"
+    );
+    headers.set("Access-Control-Allow-Credentials", "true");
     headers.set("Vary", "Origin");
   }
   return headers;
@@ -215,6 +219,72 @@ export default async function safetyapi(req: Request): Promise<Response> {
   const path = url.pathname.replace(/\/+$/, "") || "/";
 
   try {
+    if (path.startsWith("/neon-auth/")) {
+      if (!AUTH_BASE_URL) {
+        return jsonResponse(
+          req,
+          { success: false, error: "Neon Auth is not configured on this branch." },
+          503
+        );
+      }
+      const subPath = url.pathname.slice("/neon-auth".length);
+      if (
+        !subPath.startsWith("/") ||
+        subPath.includes("..") ||
+        subPath.includes("\\") ||
+        subPath.includes("//")
+      ) {
+        return jsonResponse(req, { success: false, error: "Invalid auth path." }, 400);
+      }
+      const targetUrl = `${AUTH_BASE_URL}${subPath}${url.search}`;
+      const fwdHeaders = new Headers();
+      for (const h of [
+        "content-type",
+        "accept",
+        "authorization",
+        "cookie",
+        "x-neon-client-info",
+        "user-agent",
+      ]) {
+        const val = req.headers.get(h);
+        if (val) fwdHeaders.set(h, val);
+      }
+      const reqOrigin = req.headers.get("Origin");
+      if (reqOrigin && ALLOWED_ORIGINS.has(reqOrigin)) {
+        fwdHeaders.set("origin", reqOrigin);
+      } else {
+        fwdHeaders.set("origin", "https://crime-prediction-india.vercel.app");
+      }
+      const hasBody = !["GET", "HEAD", "OPTIONS"].includes(req.method);
+      const upstream = await fetch(targetUrl, {
+        method: req.method,
+        headers: fwdHeaders,
+        body: hasBody ? await req.arrayBuffer() : undefined,
+        redirect: "manual",
+        signal: AbortSignal.timeout(15_000),
+      });
+      const respHeaders = corsHeaders(req);
+      const ct = upstream.headers.get("content-type");
+      if (ct) respHeaders.set("content-type", ct);
+      const loc = upstream.headers.get("location");
+      if (loc) respHeaders.set("location", loc);
+      const setCookies =
+        typeof upstream.headers.getSetCookie === "function"
+          ? upstream.headers.getSetCookie()
+          : [];
+      for (const sc of setCookies) {
+        const rewritten = sc
+          .replace(/;\s*Domain=[^;]*/gi, "")
+          .replace(/;\s*SameSite=None/gi, "; SameSite=Lax");
+        respHeaders.append("set-cookie", rewritten);
+      }
+      respHeaders.set("cache-control", "no-store");
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers: respHeaders,
+      });
+    }
+
     if (
       (req.method === "GET" || req.method === "HEAD") &&
       (path === "/" || path === "/health")
