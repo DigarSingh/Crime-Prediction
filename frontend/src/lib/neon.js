@@ -51,6 +51,16 @@ export async function fetchSealedReports() {
   return res.json();
 }
 
+export async function fetchNeonReports(limit = 5) {
+  if (!NEON_FUNCTION_URL) return null;
+  const safeLimit = Math.max(1, Math.min(50, Number(limit) || 5));
+  const res = await fetch(`${NEON_FUNCTION_URL}/reports?limit=${safeLimit}`);
+  if (!res.ok) {
+    throw new Error(`Neon reports returned ${res.status}.`);
+  }
+  return res.json();
+}
+
 export async function fetchNeonHealth() {
   if (!NEON_FUNCTION_URL) return null;
   const res = await fetch(`${NEON_FUNCTION_URL}/health`);

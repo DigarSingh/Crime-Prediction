@@ -2,9 +2,18 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RealtimeProvider, useLiveQuery } from '@neon/realtime-react';
 import { FileWarning } from 'lucide-react';
-import { fetchSealedReports, getRealtimeClient, isNeonRealtimeEnabled } from '../lib/neon';
+import {
+  fetchNeonReports,
+  fetchSealedReports,
+  getRealtimeClient,
+  isNeonFunctionEnabled,
+  isNeonRealtimeEnabled,
+} from '../lib/neon';
 import { formatTimestamp } from '../utils/format';
 import { Badge, Card, EmptyState } from './ui';
+
+const WS_CONNECT_TIMEOUT_MS = 6000;
+const PROXY_POLL_INTERVAL_MS = 15000;
 
 function ReportsTable({ reports }) {
   if (!reports || reports.length === 0) {
@@ -61,6 +70,28 @@ function ReportsTable({ reports }) {
   );
 }
 
+function CardHeader({ badgeTone, badgeLabel, totalCount, extStats }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <h2 className="text-base font-bold text-ink">Recent Community Incident Reports</h2>
+          <Badge tone={badgeTone}>{badgeLabel}</Badge>
+        </div>
+        <p className="text-xs text-ink-secondary mt-0.5">
+          {totalCount} {totalCount === 1 ? 'report' : 'reports'} persisted ·{' '}
+          {extStats?.realtime_data?.predictions_logged ?? 0}{' '}
+          {(extStats?.realtime_data?.predictions_logged ?? 0) === 1 ? 'lookup' : 'lookups'} logged ·{' '}
+          {extStats?.realtime_data?.active_sos_alerts ?? 0} active SOS
+        </p>
+      </div>
+      <Link to="/emergency" className="text-xs font-semibold text-accent hover:underline whitespace-nowrap">
+        Submit Report
+      </Link>
+    </div>
+  );
+}
+
 function LiveReportsSubscriber({ sealedQuery, fallbackReports, extStats, onModeChange }) {
   const refreshQuery = useCallback(() => fetchSealedReports(), []);
   const { data, status } = useLiveQuery(sealedQuery, { refreshQuery });
@@ -77,25 +108,12 @@ function LiveReportsSubscriber({ sealedQuery, fallbackReports, extStats, onModeC
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-base font-bold text-ink">Recent Community Incident Reports</h2>
-            <Badge tone={status === 'live' ? 'low' : status === 'stale' ? 'med' : 'neutral'}>
-              {status === 'live' ? 'Live via Neon' : status === 'stale' ? 'Reconnecting' : 'API snapshot'}
-            </Badge>
-          </div>
-          <p className="text-xs text-ink-secondary mt-0.5">
-            {totalCount} {totalCount === 1 ? 'report' : 'reports'} persisted ·{' '}
-            {extStats?.realtime_data?.predictions_logged ?? 0}{' '}
-            {(extStats?.realtime_data?.predictions_logged ?? 0) === 1 ? 'lookup' : 'lookups'} logged ·{' '}
-            {extStats?.realtime_data?.active_sos_alerts ?? 0} active SOS
-          </p>
-        </div>
-        <Link to="/emergency" className="text-xs font-semibold text-accent hover:underline whitespace-nowrap">
-          Submit Report
-        </Link>
-      </div>
+      <CardHeader
+        badgeTone={status === 'live' ? 'low' : status === 'stale' ? 'med' : 'neutral'}
+        badgeLabel={status === 'live' ? 'Live via Neon' : status === 'stale' ? 'Reconnecting' : 'Connecting…'}
+        totalCount={totalCount}
+        extStats={extStats}
+      />
       <ReportsTable reports={rows} />
     </>
   );
@@ -104,6 +122,9 @@ function LiveReportsSubscriber({ sealedQuery, fallbackReports, extStats, onModeC
 export default function LiveReportsCard({ fallbackReports, extStats }) {
   const [sealedQuery, setSealedQuery] = useState(null);
   const [liveStatus, setLiveStatus] = useState('idle');
+  const [useProxyFallback, setUseProxyFallback] = useState(!isNeonRealtimeEnabled);
+  const [polledReports, setPolledReports] = useState(null);
+  const [pollOk, setPollOk] = useState(false);
   const realtimeClient = isNeonRealtimeEnabled ? getRealtimeClient() : null;
 
   useEffect(() => {
@@ -111,17 +132,65 @@ export default function LiveReportsCard({ fallbackReports, extStats }) {
     let active = true;
     fetchSealedReports()
       .then((sealed) => {
-        if (active && sealed?.capability) setSealedQuery(sealed);
+        if (active && sealed?.capability) {
+          setSealedQuery(sealed);
+        } else if (active) {
+          setUseProxyFallback(true);
+        }
       })
       .catch(() => {
-        if (active) setLiveStatus('error');
+        if (active) setUseProxyFallback(true);
       });
     return () => {
       active = false;
     };
   }, []);
 
-  if (realtimeClient && sealedQuery && liveStatus !== 'error') {
+  // Switch seamlessly to same-origin proxy polling if direct Neon Realtime WSS
+  // is blocked by ISP/router DNS or fails to connect.
+  useEffect(() => {
+    if (useProxyFallback || !isNeonRealtimeEnabled) return undefined;
+    if (liveStatus === 'live') return undefined;
+    if (liveStatus === 'error') {
+      setUseProxyFallback(true);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setUseProxyFallback(true);
+    }, WS_CONNECT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [liveStatus, useProxyFallback]);
+
+  useEffect(() => {
+    if (!useProxyFallback || !isNeonFunctionEnabled) return undefined;
+    let active = true;
+    const poll = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      fetchNeonReports(5)
+        .then((res) => {
+          if (active && res?.success && Array.isArray(res.reports)) {
+            setPolledReports(res.reports);
+            setPollOk(true);
+          }
+        })
+        .catch(() => {
+          if (active) setPollOk(false);
+        });
+    };
+    poll();
+    const id = setInterval(poll, PROXY_POLL_INTERVAL_MS);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') poll();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      active = false;
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [useProxyFallback]);
+
+  if (!useProxyFallback && realtimeClient && sealedQuery && liveStatus !== 'error') {
     return (
       <Card className="lg:col-span-2 space-y-4" padding="p-5">
         <RealtimeProvider client={realtimeClient}>
@@ -136,27 +205,19 @@ export default function LiveReportsCard({ fallbackReports, extStats }) {
     );
   }
 
+  const rows = polledReports ?? fallbackReports;
+  const totalCount =
+    extStats?.realtime_data?.user_reports ?? rows.length;
+
   return (
     <Card className="lg:col-span-2 space-y-4" padding="p-5">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-base font-bold text-ink">Recent Community Incident Reports</h2>
-            <Badge tone="neutral">API snapshot</Badge>
-          </div>
-          <p className="text-xs text-ink-secondary mt-0.5">
-            {extStats?.realtime_data?.user_reports ?? fallbackReports.length}{' '}
-            {(extStats?.realtime_data?.user_reports ?? fallbackReports.length) === 1 ? 'report' : 'reports'} persisted ·{' '}
-            {extStats?.realtime_data?.predictions_logged ?? 0}{' '}
-            {(extStats?.realtime_data?.predictions_logged ?? 0) === 1 ? 'lookup' : 'lookups'} logged ·{' '}
-            {extStats?.realtime_data?.active_sos_alerts ?? 0} active SOS
-          </p>
-        </div>
-        <Link to="/emergency" className="text-xs font-semibold text-accent hover:underline whitespace-nowrap">
-          Submit Report
-        </Link>
-      </div>
-      <ReportsTable reports={fallbackReports} />
+      <CardHeader
+        badgeTone={pollOk ? 'accent' : 'neutral'}
+        badgeLabel={pollOk ? 'Live sync (15s)' : 'API snapshot'}
+        totalCount={totalCount}
+        extStats={extStats}
+      />
+      <ReportsTable reports={rows} />
     </Card>
   );
 }
