@@ -49,6 +49,19 @@ class Config:
     # Database (SQLite locally, PostgreSQL-compatible via DATABASE_URL)
     DEFAULT_SQLITE = f"sqlite:///{(BASE_DIR / 'data' / 'crimesafe.db').as_posix()}"
     DATABASE_URL = os.getenv("DATABASE_URL", "").strip() or DEFAULT_SQLITE
+    # Direct (non-pooled) Postgres URL for migrations, advisory locks, and DDL (e.g., Neon).
+    DATABASE_URL_UNPOOLED = os.getenv("DATABASE_URL_UNPOOLED", "").strip()
+
+    # Optional Neon platform services (all branch-scoped; never logged or exposed to clients)
+    NEON_BRANCH = os.getenv("NEON_BRANCH", "").strip()
+    NEON_BRANCH_ID = os.getenv("NEON_BRANCH_ID", "").strip()
+    NEON_FUNCTION_HOST_SUFFIX = os.getenv("NEON_FUNCTION_HOST_SUFFIX", "").strip()
+    NEON_AUTH_BASE_URL = os.getenv("NEON_AUTH_BASE_URL", "").strip()
+    NEON_AUTH_JWKS_URL = os.getenv("NEON_AUTH_JWKS_URL", "").strip()
+    NEON_AI_GATEWAY_BASE_URL = os.getenv("NEON_AI_GATEWAY_BASE_URL", "").strip()
+    NEON_AI_GATEWAY_TOKEN = os.getenv("NEON_AI_GATEWAY_TOKEN", "").strip()
+    NEON_REALTIME_URL = os.getenv("NEON_REALTIME_URL", "").strip()
+    NEON_REALTIME_SECRET = os.getenv("NEON_REALTIME_SECRET", "").strip()
 
     # Flask / Server settings
     FLASK_ENV = os.getenv("FLASK_ENV", "development").strip().lower()
@@ -180,6 +193,18 @@ class Config:
             "events": bool(cls.EVENTBRITE_API_KEY or cls.TICKETMASTER_API_KEY),
             "maps": bool(cls.GOOGLE_MAPS_API_KEY or cls.MAPBOX_ACCESS_TOKEN or cls.ENABLE_OSRM_ROUTING),
             "notifications": os.path.exists(cls.FIREBASE_CREDENTIALS_PATH),
+        }
+
+    @classmethod
+    def get_neon_status(cls) -> dict[str, bool | str | None]:
+        return {
+            "branch": cls.NEON_BRANCH or None,
+            "postgres_pooled": "-pooler" in cls.DATABASE_URL,
+            "postgres_direct": bool(cls.DATABASE_URL_UNPOOLED),
+            "auth": bool(cls.NEON_AUTH_BASE_URL and cls.NEON_AUTH_JWKS_URL),
+            "ai_gateway": bool(cls.NEON_AI_GATEWAY_BASE_URL and cls.NEON_AI_GATEWAY_TOKEN),
+            "realtime": bool(cls.NEON_REALTIME_URL and cls.NEON_REALTIME_SECRET),
+            "functions": bool(cls.NEON_BRANCH_ID and cls.NEON_FUNCTION_HOST_SUFFIX),
         }
 
 

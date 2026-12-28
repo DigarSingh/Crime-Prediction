@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from flask import Blueprint, current_app, jsonify
+from sqlalchemy import text
 
+from app_pkg.db import get_engine
 from config import Config
 from data_pipeline import DATA_SOURCES
 
@@ -45,18 +47,28 @@ def health_check():
     ml = current_app.extensions["ml_service"]
     geo = current_app.extensions["geo_pipeline"]
     pipeline = current_app.extensions.get("data_pipeline")
-    return jsonify(
-        {
-            "status": "healthy",
-            "version": "3.0",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "model_loaded": ml.model is not None,
-            "model_name": ml.selected_model_name,
-            "indexed_records": int(len(geo.df)) if geo.df is not None else 0,
-            "pipeline_active": bool(pipeline and pipeline.is_running),
-            "database": "connected",
-        }
-    )
+    db_status = "connected"
+    db_ok = True
+    try:
+        with get_engine().connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception:
+        current_app.logger.exception("Database health check failed")
+        db_status = "error"
+        db_ok = False
+
+    payload = {
+        "status": "healthy" if db_ok else "degraded",
+        "version": "3.2",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "model_loaded": ml.model is not None,
+        "model_name": ml.selected_model_name,
+        "indexed_records": int(len(geo.df)) if geo.df is not None else 0,
+        "pipeline_active": bool(pipeline and pipeline.is_running),
+        "database": db_status,
+        "neon_services": Config.get_neon_status(),
+    }
+    return jsonify(payload), (200 if db_ok else 503)
 
 
 @bp.route("/api/data-sources", methods=["GET"])

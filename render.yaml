@@ -16,9 +16,9 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
-        fromDatabase:
-          name: crimesafe-db
-          property: connectionString
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
       - key: CORS_ORIGINS
         sync: false
       - key: ADMIN_USERNAME
@@ -33,9 +33,3 @@ services:
         sync: false
       - key: ENSEMBLE_MODEL_SHA256
         sync: false
-
-databases:
-  - name: crimesafe-db
-    databaseName: crimesafe
-    user: crimesafe
-    plan: free

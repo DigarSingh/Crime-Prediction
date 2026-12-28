@@ -61,8 +61,24 @@ _engine = None
 _SessionLocal = None
 
 
-def init_db(database_url: str | None = None) -> None:
-    """Initialize SQLAlchemy engine, create tables, and seed reference data."""
+def _run_postgres_bootstrap(bootstrap_url: str) -> None:
+    """Serialize DDL across workers using a direct (non-pooled) Postgres connection."""
+    ddl_engine = _make_engine(bootstrap_url)
+    try:
+        with ddl_engine.connect() as conn:
+            conn.execute(text("SELECT pg_advisory_lock(7249101)"))
+            try:
+                Base.metadata.create_all(bind=conn)
+                conn.commit()
+            finally:
+                conn.execute(text("SELECT pg_advisory_unlock(7249101)"))
+                conn.commit()
+    finally:
+        ddl_engine.dispose()
+
+
+def init_db(database_url: str | None = None, unpooled_url: str | None = None) -> None:
+    """Initialize SQLAlchemy engine, create tables, and keep pooled traffic separate from DDL."""
     global _engine, _SessionLocal
     url = database_url or Config.DATABASE_URL
     if _engine is not None:
@@ -74,15 +90,23 @@ def init_db(database_url: str | None = None) -> None:
     from app_pkg import models  # noqa: F401
 
     if _engine.dialect.name == "postgresql":
-        # Serialize schema bootstrap across concurrent Gunicorn workers / deploys.
-        with _engine.connect() as conn:
-            conn.execute(text("SELECT pg_advisory_lock(7249101)"))
-            try:
-                Base.metadata.create_all(bind=conn)
-                conn.commit()
-            finally:
-                conn.execute(text("SELECT pg_advisory_unlock(7249101)"))
-                conn.commit()
+        # Only fall back to Config.DATABASE_URL_UNPOOLED when using Config.DATABASE_URL,
+        # so isolated overrides (tests, local Docker Postgres) never target Neon by accident.
+        direct_url = unpooled_url
+        if direct_url is None and (database_url is None or database_url == Config.DATABASE_URL):
+            direct_url = Config.DATABASE_URL_UNPOOLED
+        bootstrap_url = direct_url.strip() if direct_url and direct_url.strip() else None
+        if bootstrap_url:
+            _run_postgres_bootstrap(bootstrap_url)
+        else:
+            with _engine.connect() as conn:
+                conn.execute(text("SELECT pg_advisory_lock(7249101)"))
+                try:
+                    Base.metadata.create_all(bind=conn)
+                    conn.commit()
+                finally:
+                    conn.execute(text("SELECT pg_advisory_unlock(7249101)"))
+                    conn.commit()
     else:
         Base.metadata.create_all(bind=_engine)
 

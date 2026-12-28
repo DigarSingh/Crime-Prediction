@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Compass,
-  FileWarning,
   Map as MapIcon,
   PhoneCall,
   RefreshCw,
@@ -11,14 +10,14 @@ import {
 } from 'lucide-react';
 import { api, extractErrorMessage } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
-import { formatNumber, formatTimestamp } from '../utils/format';
+import { formatNumber } from '../utils/format';
 import CrimeCharts from './CrimeCharts';
 import CrimeHeatmap from './CrimeHeatmap';
+import LiveReportsCard from './LiveReportsCard';
 import {
   Badge,
   Button,
   Card,
-  EmptyState,
   ErrorState,
   PageHeader,
   Skeleton,
@@ -198,70 +197,7 @@ export default function Dashboard() {
 
       {/* Bottom Split: Community Reports & Quick Operational Workflows */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2 space-y-4" padding="p-5">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-bold text-ink">Recent Community Incident Reports</h2>
-              <p className="text-xs text-ink-secondary mt-0.5">
-                {extStats?.realtime_data?.user_reports ?? reports.length} {(extStats?.realtime_data?.user_reports ?? reports.length) === 1 ? 'report' : 'reports'} persisted ·{' '}
-                {extStats?.realtime_data?.predictions_logged ?? 0} {(extStats?.realtime_data?.predictions_logged ?? 0) === 1 ? 'lookup' : 'lookups'} logged ·{' '}
-                {extStats?.realtime_data?.active_sos_alerts ?? 0} active SOS
-              </p>
-            </div>
-            <Link to="/emergency" className="text-xs font-semibold text-accent hover:underline whitespace-nowrap">
-              Submit Report
-            </Link>
-          </div>
-
-          {reports.length === 0 ? (
-            <EmptyState
-              icon={FileWarning}
-              title="No community reports submitted yet"
-              description="Anonymous citizen safety reports filed from the Emergency page appear here for situational awareness and admin review."
-              action={
-                <Link
-                  to="/emergency"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-line-strong bg-surface hover:bg-subtle text-ink"
-                >
-                  Open Report Form
-                </Link>
-              }
-            />
-          ) : (
-            <div className="overflow-x-auto border border-line rounded-md">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-subtle text-ink-secondary font-semibold border-b border-line">
-                  <tr>
-                    <th className="py-2.5 px-3">Type</th>
-                    <th className="py-2.5 px-3">Area</th>
-                    <th className="py-2.5 px-3">Severity</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 px-3 text-right">Time</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {reports.map((r) => (
-                    <tr key={r.id} className="hover:bg-canvas/70">
-                      <td className="py-2.5 px-3 font-semibold text-ink">{r.incident_type}</td>
-                      <td className="py-2.5 px-3 text-ink-secondary">{r.locality || r.city || '—'}</td>
-                      <td className="py-2.5 px-3">
-                        <Badge tone={r.severity === 'HIGH' || r.severity === 'CRITICAL' ? 'high' : r.severity === 'LOW' ? 'low' : 'med'}>
-                          {r.severity}
-                        </Badge>
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <Badge tone={r.verified ? 'low' : 'neutral'}>{r.status}</Badge>
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-ink-muted whitespace-nowrap">
-                        {formatTimestamp(r.timestamp)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
+        <LiveReportsCard fallbackReports={reports} extStats={extStats} />
 
         <Card className="space-y-3" padding="p-5">
           <h2 className="text-base font-bold text-ink">Statistical Transparency</h2>

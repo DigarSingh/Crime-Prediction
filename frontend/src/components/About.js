@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, ShieldAlert, XCircle } from 'lucide-react';
 import { Card, PageHeader } from './ui';
+import NeonServicesCard from './NeonServicesCard';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function About() {
@@ -80,6 +81,8 @@ export default function About() {
           </div>
         </div>
       </Card>
+
+      <NeonServicesCard />
 
       <div className="flex flex-wrap gap-4 text-xs font-semibold text-accent">
         <Link to="/" className="hover:underline">Operations Overview</Link>
