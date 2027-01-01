@@ -109,8 +109,10 @@ def ncrb_actuals_template():
             "property_total",
         ]
     )
-    writer.writerow([2023, "Uttarakhand", "Dehradun", 0, 0, 0, 0, 0])
-    writer.writerow([2023, "Maharashtra", "Mumbai Suburban", 0, 0, 0, 0, 0])
+    forecasts = current_app.extensions["ncrb_service"].forecast_df
+    if forecasts is not None:
+        for row in forecasts.sort_values(["state_name", "district_name"]).itertuples():
+            writer.writerow([2023, sanitize_csv_cell(row.state_name), sanitize_csv_cell(row.district_name), "", "", "", "", ""])
     return Response(
         buf.getvalue(),
         mimetype="text/csv; charset=utf-8",
@@ -122,7 +124,7 @@ def ncrb_actuals_template():
 @require_admin
 @rate_limit(Config.RATE_LIMIT_UPLOAD_PER_MIN, scope="ncrb-ingest")
 def ncrb_ingest_actuals():
-    """Admin-only validated 2023+ NCRB actuals ingestion & out-of-sample drift scorer."""
+    """Admin-only validated 2023 NCRB actuals ingestion & out-of-sample drift scorer."""
     if "file" not in request.files:
         return jsonify({"success": False, "error": "Multipart CSV file field 'file' is required."}), 400
     f = request.files["file"]
@@ -131,7 +133,7 @@ def ncrb_ingest_actuals():
 
     append_flag = str(request.form.get("append", "false")).strip().lower() in {"1", "true", "yes"}
     with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as tmp:
-        f.save(tmp.name)
+        f.save(tmp)
         tmp_path = Path(tmp.name)
     try:
         report = ingest_actuals_csv(tmp_path, append_to_panel=append_flag, retrain=False)

@@ -9,8 +9,10 @@ sampling scored deterministically against active crime hotspots — zero randomn
 
 from __future__ import annotations
 
+import html
 import logging
 import math
+import re
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -82,13 +84,10 @@ def _sample_corridor_points(
 
 def score_path_safety(
     waypoints: list[tuple[float, float]], crime_hotspots: list[dict[str, Any]]
-) -> tuple[float, int, list[dict[str, Any]]]:
-    """
-    Deterministic hotspot proximity safety score (0-100, higher is safer).
-    Samples waypoints against hotspot centroids with exponential decay penalty.
-    """
+) -> tuple[None, int, list[dict[str, Any]]]:
+    """City centroids provide context only. They cannot measure road safety."""
     if not waypoints or not crime_hotspots:
-        return 92.0, 0, []
+        return None, 0, []
 
     stride = max(1, len(waypoints) // 25)
     sampled = waypoints[::stride]
@@ -96,7 +95,6 @@ def score_path_safety(
         sampled.append(waypoints[-1])
 
     encountered: dict[str, dict[str, Any]] = {}
-    total_penalty = 0.0
 
     for hs in crime_hotspots:
         h_lat = float(hs["lat"])
@@ -104,8 +102,6 @@ def score_path_safety(
         intensity = float(hs.get("intensity", 0.5))
         min_d = min(haversine_distance(p[0], p[1], h_lat, h_lon) for p in sampled)
         if min_d <= 5.0:
-            penalty = intensity * 28.0 * math.exp(-min_d / 2.2)
-            total_penalty += penalty
             key = f"{hs.get('city', 'Zone')}:{h_lat:.3f},{h_lon:.3f}"
             encountered[key] = {
                 "city": hs.get("city", "Hotspot"),
@@ -113,9 +109,32 @@ def score_path_safety(
                 "intensity": intensity,
             }
 
-    score = max(10.0, min(98.0, 96.0 - total_penalty))
     nearby_list = sorted(encountered.values(), key=lambda x: x["distance_km"])
-    return round(score, 1), len(nearby_list), nearby_list[:5]
+    return None, len(nearby_list), nearby_list[:5]
+
+
+def road_steps(route: dict, google: bool = False) -> list[dict]:
+    """Keep turn anchors in travel order, in Leaflet latitude/longitude order."""
+    steps = []
+    for leg in route.get("legs", []):
+        for step in leg.get("steps", []):
+            if google:
+                start = step["start_location"]
+                point = [start["lat"], start["lng"]]
+                cue = html.unescape(re.sub(r"<[^>]*>", " ", step.get("html_instructions", "")))
+            else:
+                maneuver = step["maneuver"]
+                point = list(reversed(maneuver["location"]))
+                action = maneuver["type"].replace("_", " ")
+                modifier = maneuver.get("modifier", "")
+                if action in {"roundabout", "rotary"} and maneuver.get("exit"):
+                    modifier = f"exit {maneuver['exit']}"
+                cue = maneuver.get("instruction") or f"{action.capitalize()} {modifier}"
+                if step.get("name") and not maneuver.get("instruction"):
+                    cue += f" on {step['name']}"
+            if cue.strip():
+                steps.append({"point": point, "instruction": " ".join(cue.split())[:220]})
+    return steps
 
 
 class WeatherAPI:
@@ -378,22 +397,22 @@ class MapsAPI:
         if Config.GOOGLE_MAPS_API_KEY:
             try:
                 return MapsAPI._google_maps_route(origin_lat, origin_lon, dest_lat, dest_lon, crime_hotspots)
-            except Exception as exc:
-                logger.warning("Google Maps route failed (%s); falling back.", exc)
+            except Exception:
+                logger.warning("Google Maps route failed, falling back.")
 
         # 2. Mapbox (if configured)
         if Config.MAPBOX_ACCESS_TOKEN:
             try:
                 return MapsAPI._mapbox_route(origin_lat, origin_lon, dest_lat, dest_lon, crime_hotspots)
-            except Exception as exc:
-                logger.warning("Mapbox route failed (%s); falling back.", exc)
+            except Exception:
+                logger.warning("Mapbox route failed, falling back.")
 
         # 3. Free open-source OSRM routing (if enabled)
         if Config.ENABLE_OSRM_ROUTING:
             try:
                 return MapsAPI._osrm_route(origin_lat, origin_lon, dest_lat, dest_lon, crime_hotspots)
-            except Exception as exc:
-                logger.debug("OSRM routing unavailable (%s); using local geodesic corridor.", exc)
+            except Exception:
+                logger.debug("OSRM unavailable, using geometric estimate.")
 
         # 4. Deterministic local geodesic corridor analysis (offline fallback)
         return MapsAPI._local_geodesic_corridors(origin_lat, origin_lon, dest_lat, dest_lon, crime_hotspots)
@@ -427,6 +446,7 @@ class MapsAPI:
             safety_score, hs_count, nearby = score_path_safety(waypoints, crime_hotspots)
             scored.append(
                 {
+                    "steps": road_steps(route, google=True),
                     "summary": route.get("summary") or "Alternative route",
                     "distance_km": round(route["legs"][0]["distance"]["value"] / 1000.0, 2),
                     "distance": route["legs"][0]["distance"]["text"],
@@ -434,14 +454,14 @@ class MapsAPI:
                     "safety_score": safety_score,
                     "hotspots_near_route": hs_count,
                     "nearby_hotspots": nearby,
-                    "waypoints": [[round(p[0], 5), round(p[1], 5)] for p in waypoints[:: max(1, len(waypoints) // 80)]],
+                    "waypoints": [[round(p[0], 5), round(p[1], 5)] for p in waypoints],
                 }
             )
-        scored.sort(key=lambda r: r["safety_score"], reverse=True)
         return {
             "available": True,
             "provider": "google_maps",
-            "safest_route": scored[0],
+            "coverage": "INSUFFICIENT_DATA",
+            "safest_route": scored[0],  # Legacy field retains provider order.
             "alternative_routes": scored[1:3],
         }
 
@@ -463,6 +483,8 @@ class MapsAPI:
                 "access_token": Config.MAPBOX_ACCESS_TOKEN,
                 "alternatives": "true",
                 "geometries": "geojson",
+                "overview": "full",
+                "steps": "true",
             },
             timeout=8.0,
         )
@@ -474,6 +496,7 @@ class MapsAPI:
             safety_score, hs_count, nearby = score_path_safety(waypoints, crime_hotspots)
             scored.append(
                 {
+                    "steps": road_steps(route),
                     "summary": f"Route Option {idx + 1}",
                     "distance_km": round(route["distance"] / 1000.0, 2),
                     "distance": f"{route['distance'] / 1000.0:.1f} km",
@@ -481,14 +504,14 @@ class MapsAPI:
                     "safety_score": safety_score,
                     "hotspots_near_route": hs_count,
                     "nearby_hotspots": nearby,
-                    "waypoints": [[round(p[0], 5), round(p[1], 5)] for p in waypoints[:: max(1, len(waypoints) // 80)]],
+                    "waypoints": [[round(p[0], 5), round(p[1], 5)] for p in waypoints],
                 }
             )
-        scored.sort(key=lambda r: r["safety_score"], reverse=True)
         return {
             "available": True,
             "provider": "mapbox",
-            "safest_route": scored[0],
+            "coverage": "INSUFFICIENT_DATA",
+            "safest_route": scored[0],  # Legacy field retains provider order.
             "alternative_routes": scored[1:3],
         }
 
@@ -503,7 +526,7 @@ class MapsAPI:
         url = f"{Config.OSRM_BASE_URL}/route/v1/driving/{origin_lon},{origin_lat};{dest_lon},{dest_lat}"
         resp = requests.get(
             url,
-            params={"alternatives": "true", "overview": "full", "geometries": "geojson"},
+            params={"alternatives": "true", "overview": "full", "geometries": "geojson", "steps": "true"},
             timeout=5.0,
         )
         resp.raise_for_status()
@@ -520,6 +543,7 @@ class MapsAPI:
             dur_min = route["duration"] / 60.0
             scored.append(
                 {
+                    "steps": road_steps(route),
                     "summary": f"Road Corridor {idx + 1}",
                     "distance_km": round(dist_km, 2),
                     "distance": f"{dist_km:.1f} km",
@@ -527,14 +551,14 @@ class MapsAPI:
                     "safety_score": safety_score,
                     "hotspots_near_route": hs_count,
                     "nearby_hotspots": nearby,
-                    "waypoints": [[round(p[0], 5), round(p[1], 5)] for p in waypoints[:: max(1, len(waypoints) // 80)]],
+                    "waypoints": [[round(p[0], 5), round(p[1], 5)] for p in waypoints],
                 }
             )
-        scored.sort(key=lambda r: r["safety_score"], reverse=True)
         return {
             "available": True,
             "provider": "osrm_open_source",
-            "safest_route": scored[0],
+            "coverage": "INSUFFICIENT_DATA",
+            "safest_route": scored[0],  # Legacy field retains provider order.
             "alternative_routes": scored[1:3],
         }
 
@@ -570,12 +594,12 @@ class MapsAPI:
                     "waypoints": [[round(p[0], 5), round(p[1], 5)] for p in pts],
                 }
             )
-        scored.sort(key=lambda r: r["safety_score"], reverse=True)
         return {
             "available": True,
             "provider": "local_geodesic_estimate",
-            "note": "Offline geometric estimate comparing corridors against indexed hotspots (no live traffic).",
-            "safest_route": scored[0],
+            "note": "Road routing unavailable. These lines are geometric estimates only. Do not follow them as driving directions.",
+            "coverage": "INSUFFICIENT_DATA",
+            "safest_route": scored[0],  # Legacy field retains provider order.
             "alternative_routes": scored[1:3],
         }
 

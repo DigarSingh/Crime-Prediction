@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CrimeSafe AI</string>
+    <string name="title_activity_main">CrimeSafe AI</string>
+    <string name="package_name">in.crimesafe.journey</string>
+    <string name="custom_url_scheme">in.crimesafe.journey</string>
+</resources>

@@ -417,14 +417,14 @@ export default function NCRBIntelligence() {
         />
       </Card>
 
-      {/* Out-of-Sample Forecast Drift Monitor (2023+ Actuals) */}
+      {/* Out-of-Sample Forecast Drift Monitor (2023 Actuals) */}
       {driftState && (
         <Card padding="p-4" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="space-y-0.5">
             <strong className="text-ink">{t.ncrbDriftLabel}</strong>{' '}
             {driftState.status === 'AWAITING_ACTUALS' ? (
               <span className="text-ink-secondary">
-                Awaiting official post-2022 NCRB release. Upload via <code className="font-mono text-[11px]">POST /api/admin/ncrb/ingest-actuals</code> or <code className="font-mono text-[11px]">backend/ingest_ncrb_actuals.py</code> to score live drift vs stored 2023 forecasts.
+                Awaiting matched 2023 district data for the same crime categories. Upload via <code className="font-mono text-[11px]">POST /api/admin/ncrb/ingest-actuals</code> or <code className="font-mono text-[11px]">backend/ingest_ncrb_actuals.py</code> to score live drift vs stored 2023 forecasts.
               </span>
             ) : (
               <span className="text-ink-secondary font-mono">

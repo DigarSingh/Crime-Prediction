@@ -1,0 +1,65 @@
+# Journey Guardian preview
+
+## Try a trip
+
+1. Open **Safe Route** and choose a start and destination. Select a route on the map or in the comparison table. The provider supplies the order. City markers represent relative city volume and use sampled route points.
+2. Choose **Start navigation** on a road route with driving steps. Geometric estimates have no driving guidance. Keep the browser in the foreground. Android requests location permission and uses a foreground location service for an active journey.
+3. Enable voice or device alerts if desired. GPS accuracy worse than 40 metres or a stale fix pauses guidance. Three fixes more than 80 metres off the route over at least four seconds trigger a new request. A failed request keeps the previous route.
+4. Select a check-in interval. **Share live location** issues a private viewer link. Send it yourself to someone you trust. A link beginning with localhost or 127.0.0.1 only works on the same machine. The viewer must keep the page open to receive updates and grant notification permission for device alerts.
+5. Use **I'm okay** to acknowledge a prompt. The app prompts after a five-minute stop or sustained deviation. A missed check-in appears on the viewer page after a minute of grace. GPS or internet loss can cause a missed check-in. The app sends no automatic SMS, email or emergency dispatch.
+6. **Stop sharing** revokes location access while guidance continues. **End journey** stops guidance. Sustained proximity to the road endpoint also ends the journey. Test with simulated positions before field use.
+
+## What leaves the device
+
+The API receives coordinates for route requests and checks for nearby reports every 30 seconds during guidance. Road services receive routing endpoints. Map providers receive viewport tile requests. The route copy button includes both endpoints in the URL.
+
+Location sharing is a separate action. A viewer link contains a random token after the URL fragment marker. Anyone with this link can view the latest shared position. The server stores token digests, the check-in schedule and one position rounded to four decimals. GPS uploads are limited to one per ten seconds. The link expires after two hours. Ending a journey clears its position and retains the finished status for five minutes. Closing a tab attempts cancellation. A lost connection can prevent that request.
+
+The API removes expired records and clears coordinates older than two minutes on journey requests. The background pipeline also runs this cleanup every minute while the service is awake. Check the `journey_cleanup` flag on `/api/health`. For a deployment with the pipeline disabled, schedule the following command every minute against the same database from the backend folder.
+
+```powershell
+python -m flask --app app journeys purge
+```
+
+Use HTTPS and add the exact web frontend origins to the API CORS allowlist. The API separately allows the Android origin `https://localhost` for public endpoints. Keep request bodies and bearer links out of access logs. Make sure the hosting environment allows the new database table. The app factory creates it during startup.
+
+## Evidence and coverage
+
+Destination insights count verified community reports within 500 metres and 1 km, using the past 30 days. Times describe when reports were submitted in IST. Device alerts use verified submissions from the past 24 hours. The separate historical chart uses city benchmark data with simulated coordinates. Avoid interpreting any count as an individual risk probability.
+
+Local assistant lookups cover reports, stations and submission times. AI reminders use the existing authenticated Neon AI endpoint and require available service credits. They send the city and typed question. Avoid entering personal details.
+
+For forecast validation, download the populated district list from the admin panel. Fill 2023 totals using a comparable source and omit unresolved rows. Check for boundary changes and category definitions before scoring. Partial matches report errors on matched rows only. The evaluator compares the model against a baseline that repeats 2022 counts. The bundled trainer targets 2023. Keep the frozen forecasts and panel intact when experimenting with a later target year.
+
+## Offline access
+
+Load the production build online once and select **Save route on device**. The browser stores one road outline, driving steps and up to eight nearby station records. Reopen `/safe-route` offline. The saved route remains in that browser until replaced, removed or cleared with site data. Map tiles, live tracking, rerouting and notifications depend on connectivity.
+
+## Android build
+
+Use JDK 21 and Android SDK Platform 35. Set ANDROID_HOME or add sdk.dir in android/local.properties. From the frontend folder run the following commands in PowerShell.
+
+```powershell
+npm.cmd ci
+npm.cmd run android:sync
+Set-Location android
+.\gradlew.bat assembleDebug
+```
+
+The output is `frontend/android/app/build/outputs/apk/debug/app-debug.apk`. This is a Capacitor debug build. The public endpoints in `frontend/.env.android` require the matching web and API release. Override them in `.env.android.local` for a separate HTTPS test deployment. Test background tracking, permissions, notification delivery, locked-screen behaviour, signal loss, battery restrictions and cancellation on a physical phone before release.
+
+## Browser checks
+
+With the backend listening on port 5000, build and preview the frontend. In another PowerShell session in the frontend directory run the tests.
+
+```powershell
+npm.cmd run build
+npm.cmd run preview
+```
+
+```powershell
+$env:JOURNEY_E2E_URL = 'http://127.0.0.1:3000'
+npm.cmd run test:e2e
+```
+
+The journey tests simulate GPS, routing and contact responses. The offline check uses the production service worker. The existing application tests also exercise the running API.

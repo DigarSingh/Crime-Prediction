@@ -471,8 +471,8 @@ export default function CrimeHeatmap({ fullPage = false }) {
         >
           <Popup>
             <div className="text-xs space-y-0.5">
-              <p className="font-bold">Safest Corridor: {routeResult.safest_route.summary}</p>
-              <p className="font-mono">Score {routeResult.safest_route.safety_score}/100 · {routeResult.safest_route.distance} · {routeResult.safest_route.duration}</p>
+              <p className="font-bold">Route option: {routeResult.safest_route.summary}</p>
+              <p className="font-mono">Insufficient data for safety rating · {routeResult.safest_route.distance} · {routeResult.safest_route.duration}</p>
             </div>
           </Popup>
         </Polyline>
@@ -704,7 +704,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
                   <Route className="w-3 h-3" /> {routeResult.safest_route.summary}
                 </Badge>
                 <span className="font-mono tabular-nums text-ink font-semibold">
-                  Safety Score {routeResult.safest_route.safety_score}/100
+                  Insufficient data for safety rating
                 </span>
                 <span className="text-ink-secondary font-mono">
                   {routeResult.safest_route.distance} · {routeResult.safest_route.duration}
@@ -714,7 +714,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
               </div>
               <p className="text-[11px] text-ink-muted">
                 {routeResult.alternative_routes?.length || 0} alternative corridor(s) plotted dashed ·{' '}
-                {routeResult.safest_route.hotspots_near_route} hotspot cluster(s) within 5 km.
+                {routeResult.safest_route.hotspots_near_route} city centre(s) within 5 km. {routeResult.note}
               </p>
             </div>
             {stationsAlongRoute.length > 0 && (

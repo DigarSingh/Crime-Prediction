@@ -43,7 +43,7 @@ test.describe('CrimeSafe AI End-to-End', () => {
   test('emergency page toggles English to Hindi and renders station directory', async ({ page }) => {
     await page.goto('/emergency');
     await expect(page.getByRole('heading', { name: /Emergency Response/i })).toBeVisible();
-    await page.getByRole('button', { name: /Switch Emergency Language/i }).click();
+    await page.getByRole('main').getByRole('combobox', { name: 'Language' }).selectOption('hi');
     await expect(page.getByRole('heading', { name: /आपातकालीन सहायता/i })).toBeVisible();
     await page.getByRole('button', { name: 'Delhi NCR' }).click();
     await expect(page.getByText(/Connaught Place|Parliament Street/i).first()).toBeVisible({ timeout: 10000 });

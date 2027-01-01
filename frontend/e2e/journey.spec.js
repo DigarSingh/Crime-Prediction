@@ -1,0 +1,118 @@
+import { test, expect } from '@playwright/test';
+
+const origin = process.env.JOURNEY_E2E_URL || 'http://127.0.0.1:3000';
+const route = {
+  summary: 'Test road', distance: '2 km', duration: '5 min',
+  waypoints: [[30.32, 78.04], [30.31, 78.04], [30.30, 78.04]],
+  steps: [{ point: [30.31, 78.04], instruction: 'Turn left on Park Road' }],
+};
+
+async function prepare(page, road = true) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'geolocation', { value: {
+      watchPosition(fn) {
+        window.fix = (latitude, longitude, accuracy = 10) => fn({
+          coords: { latitude, longitude, accuracy }, timestamp: Date.now(),
+        });
+        window.fix(30.32, 78.04);
+        return 1;
+      },
+      clearWatch() { window.fix = null; },
+    } });
+  });
+  await page.route('**/*', async handler => {
+    const url = new URL(handler.request().url());
+    const path = url.pathname;
+    if (url.origin === origin && !path.startsWith('/neon-')) return handler.continue();
+    if (path.includes('tile') || url.hostname.includes('openstreetmap')) return handler.abort();
+    const mocks = {
+      '/api/safe-route': { route: { provider: road ? 'osrm_open_source' : 'local_geodesic_estimate',
+        safest_route: road ? route : { ...route, steps: [] }, alternative_routes: [] } },
+      '/api/nearby-insights': { recent: [1], total: 1, within_500m: 1, hours: Array(24).fill(0), days: Array(7).fill(0), stations: [] },
+      '/api/journeys/start': { viewer: 'v'.repeat(43), owner: 'o'.repeat(43), due: Date.now() / 1000 + 300 },
+      '/api/journeys/view': { status: 'missed', due: Date.now() / 1000 - 70 },
+      '/api/journeys/check': { due: Date.now() / 1000 + 300 },
+    };
+    await handler.fulfill({ json: mocks[path] || {}, headers: {
+      'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true',
+    } });
+  });
+}
+
+test('mobile navigation, weak GPS, private viewer link, check-in and stop', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await prepare(page);
+  await page.goto(origin + '/safe-route?bLat=30.30&bLon=78.04');
+  await expect(page.getByText('Unrated', { exact: true })).toBeVisible();
+  await page.getByLabel('Question about destination').fill('Any reports?');
+  await page.getByRole('button', { name: 'Look up locally' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '1 verified submission' })).toBeVisible();
+  await page.getByRole('button', { name: 'Start navigation' }).click();
+  await expect(page.getByRole('heading', { name: 'Journey Guardian' })).toBeVisible();
+  await expect(page.getByText(/km · Turn left/)).toBeVisible();
+  await page.evaluate(() => window.fix(30.32, 78.04, 100));
+  await expect(page.getByText(/Guidance paused/)).toBeVisible();
+  await page.evaluate(() => window.fix(30.32, 78.04));
+  await page.getByRole('button', { name: 'Share live location' }).click();
+  const url = await page.getByLabel('Private viewer link').inputValue();
+  expect(url).toContain('/journey#' + 'v'.repeat(43));
+  expect(url).not.toContain('o'.repeat(43));
+  await page.getByRole('button', { name: 'Check in now' }).click();
+  await expect(page.getByText(/Checked in/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'End journey' }).click();
+  await expect(page.getByText('Journey ended')).toBeVisible();
+  expect(await page.evaluate(() => window.fix)).toBeNull();
+  expect(errors).toEqual([]);
+  await page.goto(url);
+  await expect(page.getByText(/Missed check-in. Contact/)).toBeVisible();
+});
+
+test('reroutes on sustained deviation and ends sharing on arrival', async ({ page }) => {
+  await prepare(page);
+  await page.clock.install();
+  await page.goto(origin + '/safe-route?bLat=30.30&bLon=78.04');
+  await page.getByRole('button', { name: 'Start navigation' }).click();
+  await page.getByRole('button', { name: 'Share live location' }).click();
+  await expect(page.getByLabel('Private viewer link')).toBeVisible();
+  const rerouted = page.waitForRequest(req => req.url().endsWith('/api/safe-route') && req.method() === 'POST');
+  for (let i = 0; i < 3; i++) {
+    await page.clock.fastForward(2200);
+    await page.evaluate(() => window.fix(30.32, 78.06));
+  }
+  expect((await rerouted).postDataJSON()).toMatchObject({ origin_lon: 78.06, dest_lon: 78.04 });
+  await expect(page.getByText(/left the planned route/)).toBeVisible();
+  await page.getByRole('button', { name: "I'm okay" }).click();
+  await expect(page.getByText(/Checked in/)).toBeVisible();
+  const end = page.waitForRequest(req => req.url().endsWith('/api/journeys/arrived') && req.method() === 'POST');
+  await page.evaluate(() => window.fix(30.30, 78.04));
+  await page.clock.fastForward(3400);
+  await page.evaluate(() => window.fix(30.30, 78.04));
+  await end;
+  await expect(page.getByText('Arrived near destination')).toBeVisible();
+});
+
+test('geometric fallback offers no driving guidance or safety rank', async ({ page }) => {
+  await prepare(page, false);
+  await page.goto(origin + '/safe-route?bLat=30.30&bLon=78.04');
+  await expect(page.getByText(/Driving directions unavailable/)).toBeVisible();
+  await expect(page.getByText('Start navigation')).toHaveCount(0);
+  await expect(page.getByText(/Recommended safest|96\/100/)).toHaveCount(0);
+});
+
+test('production offline shell retains only the explicitly saved route', async ({ page, context }) => {
+  test.skip(!process.env.JOURNEY_E2E_URL, 'Run against a production preview with a service worker.');
+  await prepare(page);
+  await page.goto(origin + '/safe-route?bLat=30.30&bLon=78.04');
+  await page.getByRole('button', { name: 'Save route on device' }).click();
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await page.waitForFunction(() => navigator.serviceWorker.controller != null);
+  await page.unrouteAll();
+  await context.setOffline(true);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByText('Turn left on Park Road', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove offline copy' }).click();
+  await expect(page.getByText('Offline copy removed.')).toBeVisible();
+});

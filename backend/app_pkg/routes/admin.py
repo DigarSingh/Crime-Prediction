@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 from flask import Blueprint, current_app, g, jsonify, request
@@ -216,16 +216,37 @@ def admin_overview():
             .all()
         ]
         total_preds = session.execute(select(func.count(PredictionHistory.id))).scalar_one()
+        by_status = dict(session.execute(
+            select(IncidentReport.status, func.count()).group_by(IncidentReport.status)
+        ).all())
+        active = session.scalar(select(func.count()).select_from(SosAlert).where(SosAlert.status == "ACTIVE"))
+        upload_total = session.scalar(select(func.count()).select_from(UploadedDataset))
+        now = datetime.now(timezone.utc)
+        trend = [session.scalar(select(func.count()).select_from(IncidentReport).where(
+            IncidentReport.created_at >= now - timedelta(days=days + 7),
+            IncidentReport.created_at < now - timedelta(days=days),
+        )) for days in (0, 7)]
+        missing_city = session.scalar(select(func.count()).select_from(IncidentReport).where(
+            func.trim(func.coalesce(IncidentReport.city, "")) == ""
+        ))
+        overdue = session.scalar(select(func.count()).select_from(IncidentReport).where(
+            IncidentReport.status == "PENDING", IncidentReport.created_at < now - timedelta(hours=24)
+        ))
 
     return jsonify(
         {
             "success": True,
             "counts": {
                 "total_predictions": int(total_preds),
-                "total_reports": len(reports),
-                "pending_reports": sum(1 for r in reports if r["status"] == "PENDING"),
-                "active_sos": sum(1 for s in sos_list if s["status"] == "ACTIVE"),
-                "uploads": len(uploads),
+                "total_reports": sum(by_status.values()),
+                "pending_reports": by_status.get("PENDING", 0),
+                "verified": by_status.get("VERIFIED", 0),
+                "dismissed": by_status.get("DISMISSED", 0),
+                "active_sos": active,
+                "uploads": upload_total,
+                "weekly": trend,
+                "missing_city": missing_city,
+                "overdue": overdue,
             },
             "reports": reports,
             "sos_alerts": sos_list,

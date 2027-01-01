@@ -66,6 +66,22 @@ class PoliceStation(Base):
         return out
 
 
+class Journey(Base):
+    """Only the most recent rounded fix, never a location trail."""
+
+    __tablename__ = "journeys"
+
+    owner: Mapped[str] = mapped_column(String(64), primary_key=True)
+    viewer: Mapped[str] = mapped_column(String(64), unique=True)
+    expires: Mapped[int] = mapped_column(Integer, index=True)
+    interval: Mapped[int] = mapped_column(Integer)
+    due: Mapped[int] = mapped_column(Integer)
+    updated: Mapped[int] = mapped_column(Integer, default=0)
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(16), default="active")
+
+
 class IncidentReport(Base):
     __tablename__ = "incident_reports"
     __table_args__ = (

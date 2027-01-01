@@ -17,7 +17,7 @@ from app_pkg.auth import ensure_admin_from_env
 from app_pkg.db import init_db
 from app_pkg.ml_service import MLService
 from app_pkg.ncrb_service import NCRBService
-from app_pkg.routes import admin, analytics, emergency, health, ncrb, prediction, preferences, spatial
+from app_pkg.routes import admin, analytics, emergency, health, journeys, ncrb, prediction, preferences, spatial
 from app_pkg.security import apply_security_headers
 from app_pkg.seed_data import seed_police_stations
 from config import Config
@@ -61,7 +61,12 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     CORS(
         app,
-        origins=Config.CORS_ORIGINS,
+        # Capacitor uses this origin independently of the hosted site's allowlist.
+        # Keep authentication and privileged endpoints on the web allowlist.
+        resources={
+            r"^/(?:api/(?:admin|auth|upload)|upload)(?:/|$)": {"origins": Config.CORS_ORIGINS},
+            r"/.*": {"origins": [*Config.CORS_ORIGINS, "https://localhost"]},
+        },
         supports_credentials=True,
         allow_headers=["Content-Type", "Authorization", "X-Admin-Key", "X-Client-Id"],
         methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
@@ -87,6 +92,15 @@ def create_app(overrides: dict | None = None) -> Flask:
     if app.config.get("START_PIPELINE") and not app.config.get("TESTING"):
         data_pipeline = DataPipeline(analytics_service.geofences, analytics_service.hotspots)
         try:
+            data_pipeline.scheduler.add_job(
+                journeys.purge_expired,
+                "interval",
+                minutes=1,
+                id="journey_cleanup",
+                name="Remove expired journeys and stale GPS fixes",
+                max_instances=1,
+                coalesce=True,
+            )
             data_pipeline.start(run_initial_async=True)
         except Exception as exc:
             app.logger.warning("Data pipeline failed to start: %s", exc)
@@ -113,6 +127,7 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     # Register modular Blueprints
     app.register_blueprint(health.bp)
+    app.register_blueprint(journeys.bp)
     app.register_blueprint(prediction.bp)
     app.register_blueprint(spatial.bp)
     app.register_blueprint(emergency.bp)

@@ -59,7 +59,10 @@ def health_check():
 
     payload = {
         "status": "healthy" if db_ok else "degraded",
-        "version": "3.2",
+        "version": "3.5",
+        "journey_cleanup": bool(
+            pipeline and pipeline.is_running and pipeline.scheduler.get_job("journey_cleanup")
+        ),
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "model_loaded": ml.model is not None,
         "model_name": ml.selected_model_name,

@@ -7,6 +7,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 
+const JourneyViewer = lazy(() => import('./components/Journey').then(m => ({ default: m.JourneyViewer })));
 const Dashboard = lazy(() => import('./components/Dashboard'));
 const PredictionForm = lazy(() => import('./components/PredictionForm'));
 const CrimeHeatmap = lazy(() => import('./components/CrimeHeatmap'));
@@ -46,6 +47,7 @@ export default function App() {
                     <Route path="/" element={<Dashboard />} />
                     <Route path="/predict" element={<PredictionForm />} />
                     <Route path="/heatmap" element={<CrimeHeatmap fullPage={true} />} />
+                    <Route path="/journey" element={<JourneyViewer />} />
                     <Route path="/safe-route" element={<SafeCorridorPage />} />
                     <Route path="/emergency" element={<EmergencyResponse />} />
                     <Route path="/analytics" element={<CrimeAnalytics />} />

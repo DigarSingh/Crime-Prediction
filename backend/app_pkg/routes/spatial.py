@@ -8,12 +8,66 @@ from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy import delete, select
 
 from app_pkg.db import db_session
-from app_pkg.models import AlertThrottle
+from app_pkg.models import AlertThrottle, IncidentReport
 from app_pkg.security import parse_lat_lon, rate_limit, sanitize_client_id
 from config import Config
 from geospatial_pipeline import haversine_distance
 
 bp = Blueprint("spatial", __name__)
+
+
+@bp.post("/api/nearby-insights")
+@rate_limit(30, scope="nearby-insights")
+def nearby_insights():
+    """Aggregate by submission time in IST. No coordinates or free text in the output."""
+    data = request.get_json(silent=True)
+    lat, lon, error = parse_lat_lon(data if isinstance(data, dict) else {})
+    if error:
+        return jsonify(error=error), 400
+    now = datetime.now(timezone.utc)
+    recent = []
+    total = within_500m = 0
+    hours = [0] * 24
+    days = [0] * 7
+    with db_session() as session:
+        rows = session.scalars(select(IncidentReport).where(
+            IncidentReport.status == "VERIFIED", IncidentReport.verified.is_(True),
+            IncidentReport.created_at.between(now - timedelta(days=30), now),
+            IncidentReport.latitude.between(lat - 0.01, lat + 0.01),
+        ))
+        for report in rows:
+            distance = haversine_distance(lat, lon, report.latitude, report.longitude)
+            if distance > 1:
+                continue
+            total += 1
+            within_500m += int(distance <= 0.5)
+            stamp = report.created_at
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            local = stamp.astimezone(timezone(timedelta(hours=5, minutes=30)))
+            hours[local.hour] += 1
+            days[local.weekday()] += 1
+            if stamp >= now - timedelta(hours=24):
+                recent.append(report.id)
+
+    geo = current_app.extensions["geo_pipeline"]
+    nearest = geo.find_nearest_indexed_locality(lat, lon)
+    history = None
+    if nearest and nearest["distance_km"] <= 10 and geo.df is not None:
+        city = nearest["City_Clean"]
+        frame = geo.df[geo.df["City_Clean"] == city]
+        if {"hour", "day_of_week", "year"}.issubset(frame.columns) and not frame.empty:
+            history = {
+                "city": str(city).title(),
+                "years": [int(frame["year"].min()), int(frame["year"].max())],
+                "hours": frame["hour"].value_counts().reindex(range(24), fill_value=0).astype(int).tolist(),
+                "days": frame["day_of_week"].value_counts().reindex(range(7), fill_value=0).astype(int).tolist(),
+            }
+    stations = current_app.extensions["analytics_service"].find_nearest_stations(lat, lon, 10, 3)
+    result = jsonify(total=total, within_500m=within_500m, hours=hours, days=days,
+                     recent=recent, history=history, stations=[s for s in stations if s["distance_km"] <= 10])
+    result.headers["Cache-Control"] = "no-store"
+    return result
 
 
 def _should_trigger_alert(user_ref: str, geofence_id: str) -> bool:

@@ -7,7 +7,7 @@ export default defineConfig({
   retries: 0,
   reporter: 'list',
   use: {
-    baseURL: 'http://127.0.0.1:3000',
+    baseURL: process.env.JOURNEY_E2E_URL || 'http://127.0.0.1:3000',
     trace: 'off',
   },
   projects: [

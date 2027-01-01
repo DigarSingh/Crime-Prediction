@@ -1,5 +1,5 @@
 """
-2023+ Official NCRB / State Open-Data Ingestion & Out-of-Sample Drift Evaluator.
+2023 Official NCRB / State Open-Data Ingestion & Out-of-Sample Drift Evaluator.
 
 Scores newly published official actuals strictly against frozen 2023 ML forecasts
 (`backend/data/ncrb_district_forecasts_2023.csv`), reports honest regression/tier/PI90
@@ -56,6 +56,8 @@ def normalize_actuals_frame(df: pd.DataFrame) -> pd.DataFrame:
             col_map[c] = "property_total"
 
     out = df.rename(columns=col_map).copy()
+    if out.columns.duplicated().any():
+        raise ValueError("Multiple columns map to the same field.")
     required = {"year", "state_name", "district_name", "total_crimes"}
     missing = sorted(required - set(out.columns))
     if missing:
@@ -63,9 +65,12 @@ def normalize_actuals_frame(df: pd.DataFrame) -> pd.DataFrame:
 
     out["year"] = pd.to_numeric(out["year"], errors="coerce")
     out["total_crimes"] = pd.to_numeric(out["total_crimes"], errors="coerce")
-    out = out.dropna(subset=["year", "state_name", "district_name", "total_crimes"]).copy()
-    out["year"] = out["year"].astype(int)
-    out["total_crimes"] = out["total_crimes"].clip(lower=0).astype(int)
+    if out[list(required)].isna().any().any() or not (out["year"] == 2023).all():
+        raise ValueError("Expected complete 2023 district rows for the frozen 2023 forecast.")
+    counts = out["total_crimes"]
+    if (counts < 0).any() or (counts % 1 != 0).any():
+        raise ValueError("Crime counts must be non-negative whole numbers.")
+    out["total_crimes"] = counts.astype(int)
     out["state_key"] = out["state_name"].map(_canon)
     out["district_key"] = out["district_name"].map(_canon)
     return out
@@ -80,9 +85,9 @@ def score_actuals_against_forecasts(
     norm = normalize_actuals_frame(actuals_df)
     target_year = 2023
     yr_rows = norm[norm["year"] == target_year]
-    if yr_rows.empty:
-        target_year = int(norm["year"].max())
-        yr_rows = norm[norm["year"] == target_year]
+    keys = ["state_key", "district_key"]
+    if yr_rows.empty or yr_rows[keys].eq("").any().any() or yr_rows.duplicated(keys).any():
+        raise ValueError("Expected unique, named districts for 2023.")
 
     fc = forecast_df.copy()
     fc["state_key"] = fc["state_name"].map(_canon)
@@ -91,6 +96,7 @@ def score_actuals_against_forecasts(
     merged = yr_rows.merge(
         fc,
         on=["state_key", "district_key"],
+        validate="one_to_one",
         suffixes=("_actual", "_forecast"),
         how="inner",
     )
@@ -110,6 +116,9 @@ def score_actuals_against_forecasts(
     r2_r = float(r2_score(y_true, y_pred)) if len(merged) >= 2 else 0.0
     rmse_l = float(np.sqrt(mean_squared_error(y_true_log, y_pred_log)))
     mae_r = float(mean_absolute_error(y_true, y_pred))
+    persistence_mae = None
+    if "actual_2022_total" in merged:
+        persistence_mae = float(mean_absolute_error(y_true, merged["actual_2022_total"]))
     mean_bias_pct = float(((y_pred.sum() - y_true.sum()) / max(1.0, y_true.sum())) * 100.0)
 
     # Risk-tier accuracy using stored training tertiles
@@ -129,7 +138,11 @@ def score_actuals_against_forecasts(
     else:
         drift_status = "OK"
 
+    if len(merged) < len(fc) or len(merged) < len(norm) or len(merged) < 2:
+        drift_status = "PARTIAL_COVERAGE"
     return {
+        "unmatched_actuals": len(norm) - len(merged),
+        "unmatched_forecasts": len(fc) - len(merged),
         "evaluated_at": datetime.now(timezone.utc).isoformat(),
         "actuals_year": target_year,
         "matched_districts": int(len(merged)),
@@ -140,11 +153,13 @@ def score_actuals_against_forecasts(
             "r2_raw": round(r2_r, 4),
             "rmse_log": round(rmse_l, 4),
             "mae_raw": round(mae_r, 1),
+            "persistence_mae": round(persistence_mae, 1) if persistence_mae is not None else None,
             "within_25pct": round(float((rel_err <= 0.25).mean()), 4),
             "pi90_actual_coverage": round(pi_cov, 4),
             "tier_accuracy": round(tier_acc, 4),
             "tier_macro_f1": round(macro_f1, 4),
-            "national_bias_pct": round(mean_bias_pct, 2),
+            "matched_bias_pct": round(mean_bias_pct, 2),
+            "national_bias_pct": round(mean_bias_pct, 2) if drift_status != "PARTIAL_COVERAGE" else None,
         },
         "baseline_2022_reference": {
             "r2_log": 0.9228,
@@ -181,6 +196,13 @@ def ingest_actuals_csv(
         tertiles = em.get("classification_ensemble", {}).get("train_tertile_thresholds")
 
     report = score_actuals_against_forecasts(raw, forecast_df, tertile_thresholds=tertiles)
+    if (append_to_panel or retrain) and report["drift_status"] == "PARTIAL_COVERAGE":
+        raise ValueError("Resolve all unmatched districts before appending or training.")
+    if append_to_panel or retrain:
+        required_counts = {"violent_total", "women_child_total", "cyber_financial_total", "property_total"}
+        categories = normalize_actuals_frame(raw).reindex(columns=sorted(required_counts)).apply(pd.to_numeric, errors="coerce")
+        if categories.isna().any().any() or (categories < 0).any().any() or (categories % 1 != 0).any().any():
+            raise ValueError("Appending or training requires complete, non-negative category counts.")
     m_dir.mkdir(parents=True, exist_ok=True)
     drift_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
@@ -213,8 +235,8 @@ def ingest_actuals_csv(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Score and ingest 2023+ official NCRB actuals.")
-    parser.add_argument("csv_path", type=Path, help="Path to official 2023+ district CSV")
+    parser = argparse.ArgumentParser(description="Score and ingest 2023 official NCRB actuals.")
+    parser.add_argument("csv_path", type=Path, help="Path to official 2023 district CSV")
     parser.add_argument("--append", action="store_true", help="Append matched actuals to clean panel CSV")
     parser.add_argument("--retrain", action="store_true", help="Retrain hybrid ensemble after appending")
     args = parser.parse_args()

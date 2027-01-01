@@ -1,0 +1,6 @@
+{
+  "appId": "in.crimesafe.journey",
+  "appName": "CrimeSafe AI",
+  "webDir": "dist-android",
+  "android": { "useLegacyBridge": true }
+}

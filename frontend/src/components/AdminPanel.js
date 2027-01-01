@@ -9,12 +9,46 @@ import {
   Upload,
   XCircle,
 } from 'lucide-react';
-import { api, clearAdminSessionToken, extractErrorMessage, setAdminSessionToken } from '../api/client';
+import { api, API_URL, clearAdminSessionToken, extractErrorMessage, setAdminSessionToken } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import { downloadBlob } from '../utils/export';
 import { formatNumber, formatTimestamp } from '../utils/format';
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton, StatCell } from './ui';
+
+function ForecastValidation() {
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function score(event) {
+    event.preventDefault();
+    const file = new FormData(event.currentTarget);
+    setBusy(true);
+    setError('');
+    setResult(null);
+    try {
+      const { data } = await api.post('/api/admin/ncrb/ingest-actuals', file, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setResult(data.report);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Card className="space-y-3 text-sm text-ink-secondary">
+    <h2 className="font-bold text-ink">Validate the 2023 district forecasts</h2>
+    <p className="text-xs">Use verified 2023 district totals with the same category definitions. Remove any unfilled rows. Scoring replaces the public validation report and leaves the model unchanged.</p>
+    <a className="underline text-accent" href={API_URL + '/api/ncrb/actuals-template'}>Download district template</a>
+    <form onSubmit={score} className="flex items-center gap-3 flex-wrap">
+      <input type="file" required name="file" accept=".csv" aria-label="2023 district actuals" className="max-w-full" />
+      <Button disabled={busy} type="submit">{busy ? 'Scoring…' : 'Score and publish report'}</Button>
+    </form>
+    {error && <p role="alert" className="text-risk-high">{error}</p>}
+    {result && <p role="status">{result.drift_status} · {result.matched_districts} of {result.forecast_districts_total} districts matched · {result.unmatched_actuals} unmatched rows · Mean absolute error {result.metrics.mae_raw} · Previous-year baseline {result.metrics.persistence_mae ?? 'unavailable'} · 90% interval coverage {(100 * result.metrics.pi90_actual_coverage).toFixed(1)}%</p>}
+  </Card>;
+}
 
 export default function AdminPanel() {
   const { notify } = useToast();
@@ -254,8 +288,14 @@ export default function AdminPanel() {
         <StatCell label="API Health" value={health?.status === 'healthy' ? 'Healthy' : '—'} tone="low" detail={`v${health?.version || '3.0'} · ${formatNumber(health?.indexed_records)} rows`} />
         <StatCell label="Pending Reports" value={formatNumber(counts.pending_reports ?? 0)} tone="med" detail={`${counts.total_reports ?? 0} total reports`} />
         <StatCell label="Active SOS Alerts" value={formatNumber(counts.active_sos ?? 0)} tone={counts.active_sos > 0 ? 'high' : 'default'} detail="From /api/sos" />
+        <StatCell label="New reports in 7 days" value={counts.weekly?.[0] ?? '—'} detail={`${counts.weekly?.[1] ?? '—'} in the preceding week`} />
+        <StatCell label="Verified reports" value={counts.verified ?? '—'} detail={`${counts.dismissed ?? '—'} dismissed`} />
+        <StatCell label="Pending over 24 hours" value={counts.overdue ?? '—'} tone={counts.overdue ? 'med' : 'default'} detail="Moderation queue" />
+        <StatCell label="Missing city" value={counts.missing_city ?? '—'} detail="Across all reports" />
         <StatCell label="Risk Lookups Logged" value={formatNumber(counts.total_predictions ?? 0)} detail={`${counts.uploads ?? 0} CSV uploads`} />
       </div>
+
+      <ForecastValidation />
 
       {/* CSV Uploader */}
       <Card padding="p-5" className="space-y-4">

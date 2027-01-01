@@ -12,6 +12,12 @@ Transparent, privacy-first public-safety analytics, multi-scale BallTree geospat
 
 ---
 
+## Journey Guardian preview
+
+Open [the route planner](http://127.0.0.1:3000/safe-route) after starting the web and API servers. See the [journey setup and test guide](docs/JOURNEY_GUARDIAN.md) for Android, sharing, notifications and offline access.
+
+The planner preserves the road provider’s order. Street safety ratings are unavailable because the historical dataset uses simulated locations. Counts of nearby verified submissions appear separately. The legacy response key `safest_route` identifies the first option and `safety_score` is null.
+
 ## Architecture Overview (v3.4)
 
 ```mermaid
@@ -37,7 +43,7 @@ flowchart LR
 - **Full Map Controls & 5 Key-Free Basemaps (`MapHelpers.js`)**: Zoom `+/-`, **Locate Me** (GPS + accuracy circle), **Reset View**, **Fullscreen**, metric **Scale Bar**, **5 watermark-free basemaps** (`Street`, `Light`, `Dark` via OSM CSS filters, `Satellite` via Esri, `Terrain` via OpenTopoMap), overlay toggles (`Geofences`, `Verified Reports`, `Include pending`, `Police Stations`), and **free-text / pick-on-map Safe Route Planner** with nearby corridor police stations.
 - **Offline-Safe Network-First PWA (`frontend/public/sw.js` v2)**: Network-first HTML navigations ensure deployments appear immediately while excluding `/api/`, `/neon-api/`, and `/neon-auth/` from cache.
 - **Cross-Origin Admin Auth Hardening**: `SameSite=None; Secure` cookies in production + `sessionStorage` Bearer fallback (`POST /api/auth/login`), scrypt password hashing, duplicate report hints (`≤1.5 km`, `≤24h`), and rule-based triage chips.
-- **Official NCRB ETL & Hybrid Ensemble Learning**: 4,408 merged district-year rows (2017–2022, 36 states/UTs) + 2001–2014 IPC panel (10,186 rows), **Expanding-Window Temporal CV**, 36 lazy-loaded district GeoJSON drill-down files, printable/PDF district briefings (`@media print`), and downloadable `2023+` actuals drift template CSV.
+- **Official NCRB ETL & Hybrid Ensemble Learning**: 4,408 merged district-year rows (2017–2022, 36 states/UTs) + 2001–2014 IPC panel (10,186 rows), **Expanding-Window Temporal CV**, 36 lazy-loaded district GeoJSON drill-down files, printable/PDF district briefings (`@media print`), and downloadable `2023` actuals drift template CSV.
 
 ---
 
@@ -114,12 +120,12 @@ flowchart LR
 
 ---
 
-### 2023+ NCRB Actuals Drift Scoring
+### 2023 NCRB Actuals Drift Scoring
 - Included archives in `DataSets/` cover `2001–2014` and `2017–2022` (`0` fabricated 2023 actuals are shipped).
-- Official *Crime in India 2023* district tables are released by NCRB as PDF/e-Book reports rather than bulk CSV downloads on `ncrb.gov.in` or `data.gov.in`.
-- To score true out-of-sample drift once you extract official 2023+ rows from NCRB PDFs or state police portals:
+- Use the admin validation form with verified district records matching the same 25 category definitions. A state total or a different year cannot validate these district forecasts.
+- To score true out-of-sample drift once you extract official 2023 rows from NCRB PDFs or state police portals:
   1. Download the schema template from `/ncrb` (**Template CSV**) or `GET /api/ncrb/actuals-template`.
-  2. Run `python backend/ingest_ncrb_actuals.py path/to/ncrb_2023_actuals.csv` (add `--append --retrain` to extend the panel and retrain).
+  2. Run `python backend/ingest_ncrb_actuals.py path/to/ncrb_2023_actuals.csv`. Keep the frozen evaluation files separate from any training experiments.
   3. GitHub Actions workflow `.github/workflows/ncrb-drift-check.yml` automates drift reporting.
 
 ---
@@ -128,7 +134,7 @@ flowchart LR
 
 ### Prerequisites
 - Python 3.10+
-- Node.js 18+ and npm
+- Node.js 20+ and npm
 
 ### 1. Backend
 ```bash
@@ -229,7 +235,7 @@ npm run test:e2e   # requires backend on :5000 and frontend on :3000
 | `POST` | `/api/admin/digests/run` | Admin | Generate & persist a live aggregated safety snapshot on demand |
 | `PATCH` | `/api/admin/reports/<id>`, `/api/admin/sos/<id>` | Admin | Report moderation & SOS lifecycle status |
 | `POST` | `/upload` / `/api/upload` | Admin | Validated CSV ingestion (UTF-8, 10 MB cap, safe path) |
-| `GET` | `/api/ncrb/actuals-template` | Public | Downloadable 2023+ actuals CSV template for drift scoring |
+| `GET` | `/api/ncrb/actuals-template` | Public | Downloadable 2023 actuals CSV template for drift scoring |
 | `GET` | `/neon-api/health`, `/neon-api/stations?q=`, `/neon-api/reports`, `/neon-api/digests` | Public (Neon Edge) | Neon Postgres 18 health, GIN FTS search, public reports, weekly digests |
 | `POST` | `/neon-api/reports/live`, `/neon-api/stats/live` | Public (Neon Edge) | Seals deterministic read-only queries for Neon Realtime |
 | `GET/POST/DELETE` | `/neon-api/watchlist` | Neon Auth JWT | Cross-device citizen saved districts/cities |

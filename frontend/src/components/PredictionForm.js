@@ -687,9 +687,9 @@ export default function PredictionForm() {
                       idx === 0 ? 'border-risk-low/40 bg-risk-low-soft/50' : 'border-line bg-canvas'
                     }`}
                   >
-                    <p className="font-semibold text-ink truncate">{idx === 0 ? 'Recommended' : 'Alternative'}: {r.summary}</p>
+                    <p className="font-semibold text-ink truncate">{idx === 0 ? 'First option' : 'Alternative'}: {r.summary}</p>
                     <p className="font-mono tabular-nums text-ink-secondary mt-0.5">
-                      Safety {r.safety_score}/100 · {r.distance}
+                      Insufficient data for safety rating · {r.distance} {routeResult.note}
                     </p>
                   </div>
                 ))}

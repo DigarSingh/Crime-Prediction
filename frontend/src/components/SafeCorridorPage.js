@@ -1,4 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Journey from './Journey';
+import RouteInsights from './RouteInsights';
+import OfflineRoute from './OfflineRoute';
+import { distance, project } from '../lib/navigation';
 import { useSearchParams } from 'react-router-dom';
 import {
   Circle,
@@ -73,14 +77,7 @@ function haversineKm(lat1, lon1, lat2, lon2) {
 
 function minDistanceToWaypointsKm(lat, lng, waypoints) {
   if (!Array.isArray(waypoints) || waypoints.length === 0) return Infinity;
-  const stride = Math.max(1, Math.floor(waypoints.length / 45));
-  let best = Infinity;
-  for (let i = 0; i < waypoints.length; i += stride) {
-    const d = haversineKm(lat, lng, waypoints[i][0], waypoints[i][1]);
-    if (d < best) best = d;
-  }
-  const last = waypoints[waypoints.length - 1];
-  return Math.min(best, haversineKm(lat, lng, last[0], last[1]));
+  return project([lat, lng], waypoints).offset / 1000;
 }
 
 function parseFiniteCoord(raw, min, max) {
@@ -105,12 +102,6 @@ function getTimeBand(timeStr) {
   return { label: 'Daylight window (05:00–18:00)', tone: 'low', caution: false };
 }
 
-function scoreTone(score) {
-  if (score >= 80) return 'low';
-  if (score >= 55) return 'med';
-  return 'high';
-}
-
 function MapClickPicker({ pickMode, onPick }) {
   useMapEvents({
     click(e) {
@@ -132,7 +123,7 @@ function FitRouteBounds({ routeWaypoints, pointA, pointB, fitNonce }) {
     if (pts.length >= 2) {
       const bounds = L.latLngBounds(pts);
       if (bounds.isValid()) {
-        map.fitBounds(bounds, { padding: [46, 46], maxZoom: 14, animate: true });
+        map.fitBounds(bounds, { padding: [46, 46], maxZoom: 14, animate: false });
       }
     } else if (pts.length === 1) {
       map.flyTo(pts[0], 13, { duration: 0.6 });
@@ -283,6 +274,8 @@ export default function SafeCorridorPage() {
   const [pickMode, setPickMode] = useState(null); // 'A' | 'B' | null
   const [travelTime, setTravelTime] = useState(() => new Date().toTimeString().slice(0, 5));
 
+  const [navigating, setNavigating] = useState(false);
+  const requestId = useRef(0);
   const [routeResult, setRouteResult] = useState(null);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -294,7 +287,7 @@ export default function SafeCorridorPage() {
   const [stations, setStations] = useState([]);
   const [reports, setReports] = useState([]);
 
-  const [showHotspots, setShowHotspots] = useState(true);
+  const [showHotspots, setShowHotspots] = useState(false);
   const [showStations, setShowStations] = useState(true);
   const [showReports, setShowReports] = useState(true);
 
@@ -324,7 +317,7 @@ export default function SafeCorridorPage() {
       setHotspots(hsRes.data?.hotspots || []);
       setStations(stRes.data?.stations || []);
       const rpList = rpRes?.reports || rpRes?.data?.reports || [];
-      setReports(rpList.filter((r) => Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude))));
+      setReports(rpList.filter((r) => r.status === 'VERIFIED' && Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude))));
     });
   }, []);
 
@@ -348,6 +341,7 @@ export default function SafeCorridorPage() {
   }, [selectedRoute, pointA, pointB]);
 
   const fetchEndpointProfiles = useCallback(async (a, mid, b) => {
+    const id = requestId.current;
     try {
       const [ra, rm, rb] = await Promise.all([
         api.post('/api/local-crime-summary', { latitude: a.lat, longitude: a.lng }).catch(() => null),
@@ -356,6 +350,7 @@ export default function SafeCorridorPage() {
           : Promise.resolve(null),
         api.post('/api/local-crime-summary', { latitude: b.lat, longitude: b.lng }).catch(() => null),
       ]);
+      if (id !== requestId.current) return;
       setEndpointSummaries({
         a: ra?.data?.success ? ra.data : null,
         mid: rm?.data?.success ? rm.data : null,
@@ -369,6 +364,9 @@ export default function SafeCorridorPage() {
   const computeRoutes = useCallback(
     async (a, b, { updateUrl = true } = {}) => {
       if (!a || !b) return;
+      const id = ++requestId.current;
+      setRouteResult(null);
+      setEndpointSummaries({});
       setLoading(true);
       setError(null);
       try {
@@ -378,6 +376,7 @@ export default function SafeCorridorPage() {
           dest_lat: b.lat,
           dest_lon: b.lng,
         });
+        if (id !== requestId.current) return;
         const rData = res.data?.route || null;
         setRouteResult(rData);
         setSelectedIdx(0);
@@ -388,21 +387,12 @@ export default function SafeCorridorPage() {
             ? { lat: wps[Math.floor(wps.length / 2)][0], lng: wps[Math.floor(wps.length / 2)][1] }
             : { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 };
         fetchEndpointProfiles(a, mid, b);
-        if (updateUrl) {
-          setSearchParams(
-            {
-              aLat: a.lat.toFixed(5),
-              aLon: a.lng.toFixed(5),
-              bLat: b.lat.toFixed(5),
-              bLon: b.lng.toFixed(5),
-            },
-            { replace: true }
-          );
-        }
+        // Only the explicit copy action should put coordinates in a shareable URL.
+        if (updateUrl) setSearchParams({}, { replace: true });
       } catch (err) {
-        setError(extractErrorMessage(err, 'Unable to compute safe corridors.'));
+        if (id === requestId.current) setError(extractErrorMessage(err, 'Unable to compute routes.'));
       } finally {
-        setLoading(false);
+        if (id === requestId.current) setLoading(false);
       }
     },
     [fetchEndpointProfiles, setSearchParams]
@@ -498,6 +488,8 @@ export default function SafeCorridorPage() {
   };
 
   const handleClear = () => {
+    requestId.current++;
+    setLoading(false);
     setPointA(null);
     setPointB(null);
     setRouteResult(null);
@@ -508,7 +500,7 @@ export default function SafeCorridorPage() {
 
   const handleCopyShareLink = async () => {
     if (!pointA || !pointB) return;
-    const url = `${window.location.origin}/safe-route?aLat=${pointA.lat.toFixed(5)}&aLon=${pointA.lng.toFixed(5)}&bLat=${pointB.lat.toFixed(5)}&bLon=${pointB.lng.toFixed(5)}`;
+    const url = `${import.meta.env.VITE_SHARE_ORIGIN || window.location.origin}/safe-route?aLat=${pointA.lat.toFixed(5)}&aLon=${pointA.lng.toFixed(5)}&bLat=${pointB.lat.toFixed(5)}&bLon=${pointB.lng.toFixed(5)}`;
     try {
       await navigator.clipboard.writeText(url);
       notify('Shareable route link copied.', 'success');
@@ -545,7 +537,11 @@ export default function SafeCorridorPage() {
       ? `https://www.google.com/maps/dir/?api=1&origin=${pointA.lat},${pointA.lng}&destination=${pointB.lat},${pointB.lng}`
       : null;
 
-  const safestScore = routeResult?.safest_route?.safety_score ?? 0;
+  if (navigating && selectedRoute) {
+    return <Journey initial={selectedRoute} destination={pointB} onExit={() => setNavigating(false)} />;
+  }
+  const canNavigate = Boolean(selectedRoute?.steps?.length && selectedRoute?.waypoints?.length > 1 &&
+    distance(selectedRoute.waypoints.at(-1), [pointB.lat, pointB.lng]) <= 150);
 
   return (
     <div className="space-y-6">
@@ -570,6 +566,7 @@ export default function SafeCorridorPage() {
         }
       />
 
+      <OfflineRoute route={canNavigate ? selectedRoute : null} stations={corridorStations} />
       {/* Route Planner Inputs + Interactive Map */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <Card padding="p-5" className="lg:col-span-4 space-y-4">
@@ -649,6 +646,15 @@ export default function SafeCorridorPage() {
             </div>
           </div>
 
+          {selectedRoute && (
+            <div className="space-y-2 border-t border-line pt-3 text-xs text-ink-secondary">
+              <h2 className="font-bold text-ink text-sm">Journey Guardian</h2>
+              {canNavigate ? <>
+                <p>GPS powers directions. Nearby alerts send your position to CrimeSafe every 30 seconds. Rerouting sends your position to the routing provider. Sharing with a contact is optional.</p>
+                <Button className="w-full" onClick={() => { setNavigating(true); window.scrollTo(0, 0); }}>Start navigation</Button>
+              </> : <p>Driving directions unavailable. Choose a destination near a mapped road. Geometric estimates cannot guide a journey.</p>}
+            </div>
+          )}
           {gmapsUrl && (
             <a
               href={gmapsUrl}
@@ -666,7 +672,7 @@ export default function SafeCorridorPage() {
             <span className="text-ink-secondary font-medium">
               {pickMode
                 ? `Click anywhere on the map to place Point ${pickMode}`
-                : 'Drag marker A or B to re-score instantly, or click any corridor polyline to inspect it.'}
+                : 'Drag marker A or B to update the route, or click any corridor polyline to inspect it.'}
             </span>
             <div className="flex items-center gap-2">
               {routeResult?.provider && (
@@ -713,7 +719,7 @@ export default function SafeCorridorPage() {
                   <div className="space-y-1.5 text-[11px]">
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input type="checkbox" checked={showHotspots} onChange={(e) => setShowHotspots(e.target.checked)} />
-                      <span>Hotspots ({hotspots.length})</span>
+                      <span>City markers ({hotspots.length})</span>
                     </label>
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input type="checkbox" checked={showStations} onChange={(e) => setShowStations(e.target.checked)} />
@@ -754,14 +760,14 @@ export default function SafeCorridorPage() {
               {allCorridors.map((r, idx) => {
                 if (!Array.isArray(r.waypoints) || r.waypoints.length < 2) return null;
                 const isSelected = idx === selectedIdx;
-                const isSafest = idx === 0;
+                const isFirst = idx === 0;
                 return (
                   <Polyline
                     key={`corridor-${idx}-${r.summary}`}
                     positions={r.waypoints}
                     eventHandlers={{ click: () => setSelectedIdx(idx) }}
                     pathOptions={{
-                      color: isSelected ? '#186954' : isSafest ? '#2f8a71' : '#5b6f7a',
+                      color: isSelected ? '#186954' : isFirst ? '#2f8a71' : '#5b6f7a',
                       weight: isSelected ? 6 : 3.5,
                       opacity: isSelected ? 0.95 : 0.65,
                       dashArray: isSelected ? undefined : '7,7',
@@ -769,10 +775,10 @@ export default function SafeCorridorPage() {
                   >
                     <Popup>
                       <div className="text-xs space-y-0.5">
-                        <p className="font-bold">{isSafest ? 'Recommended: ' : 'Alternative: '}{r.summary}</p>
-                        <p>Safety Score: {r.safety_score}/100</p>
+                        <p className="font-bold">{isFirst ? 'First option: ' : 'Alternative: '}{r.summary}</p>
+                        <p>Insufficient data for a safety rating</p>
                         <p>{r.distance} · {r.duration}</p>
-                        <p>Hotspots ≤5 km: {r.hotspots_near_route ?? 0}</p>
+                        <p>City centres ≤5 km: {r.hotspots_near_route ?? 0}</p>
                       </div>
                     </Popup>
                   </Polyline>
@@ -885,13 +891,14 @@ export default function SafeCorridorPage() {
             </div>
           )}
 
+          <p className="text-sm text-ink-secondary">Insufficient Data for street-level safety ratings. City markers and simulated incident coordinates cannot establish which road is safer. Routes follow provider order.</p>
+          <RouteInsights key={pointB.lat + ',' + pointB.lng} destination={pointB} travelTime={travelTime} />
           {/* Selected Corridor Full KPI Strip */}
           <section aria-label="Selected corridor metrics" className="border border-line rounded-lg overflow-hidden shadow-plane bg-line grid grid-cols-2 lg:grid-cols-5 gap-px">
             <StatCell
-              label="Safety Score"
-              value={`${selectedRoute.safety_score}/100`}
-              tone={scoreTone(selectedRoute.safety_score)}
-              detail={selectedIdx === 0 ? 'Recommended safest' : `${(selectedRoute.safety_score - safestScore).toFixed(1)} vs safest`}
+              label="Road safety"
+              value="Unrated"
+              detail="Insufficient Data"
             />
             <StatCell
               label="Route Distance"
@@ -904,7 +911,7 @@ export default function SafeCorridorPage() {
               detail={routeResult?.provider?.replace(/_/g, ' ') || 'deterministic'}
             />
             <StatCell
-              label="Hotspots (≤5 km)"
+              label="City centres (≤5 km)"
               value={formatNumber(selectedRoute.hotspots_near_route ?? 0)}
               tone={(selectedRoute.hotspots_near_route ?? 0) > 2 ? 'high' : (selectedRoute.hotspots_near_route ?? 0) > 0 ? 'med' : 'low'}
               detail="Within 5 km of path"
@@ -930,12 +937,9 @@ export default function SafeCorridorPage() {
                 <thead className="bg-subtle text-ink-secondary border-b border-line">
                   <tr>
                     <th className="py-2 px-3">Corridor</th>
-                    <th className="py-2 px-3">Rank</th>
-                    <th className="py-2 px-3 text-right">Safety Score</th>
-                    <th className="py-2 px-3 text-right">Δ vs Safest</th>
                     <th className="py-2 px-3 text-right">Distance</th>
                     <th className="py-2 px-3 text-right">Duration</th>
-                    <th className="py-2 px-3 text-right">Hotspots ≤5 km</th>
+                    <th className="py-2 px-3 text-right">City centres ≤5 km</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -947,13 +951,8 @@ export default function SafeCorridorPage() {
                         onClick={() => setSelectedIdx(idx)}
                         className={`cursor-pointer transition-colors ${active ? 'bg-accent-soft/50' : 'hover:bg-subtle/60'}`}
                       >
-                        <td className="py-2.5 px-3 font-semibold text-ink">{r.summary}</td>
-                        <td className="py-2.5 px-3">
-                          <Badge tone={idx === 0 ? 'low' : 'neutral'}>{idx === 0 ? 'Recommended' : `Alt ${idx}`}</Badge>
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-semibold tabular-nums text-ink">{r.safety_score}/100</td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-ink-secondary">
-                          {idx === 0 ? '0.0' : (r.safety_score - safestScore).toFixed(1)}
+                        <td className="py-2.5 px-3 font-semibold text-ink">
+                          <button className="underline" aria-pressed={active} onClick={() => setSelectedIdx(idx)}>{r.summary}</button>
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums">{r.distance}</td>
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums">{r.duration}</td>
@@ -969,7 +968,7 @@ export default function SafeCorridorPage() {
           {/* Point A vs Midpoint vs Point B Spatial Density */}
           {(endpointSummaries.a || endpointSummaries.mid || endpointSummaries.b) && (
             <Card padding="p-5" className="space-y-3">
-              <h2 className="text-sm font-bold text-ink">Origin (A) · Midpoint · Destination (B) Spatial Profile</h2>
+              <h2 className="text-sm font-bold text-ink">Origin (A) · Midpoint · Destination (B) · Simulated spatial data</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {[
                   { title: 'Point A — Origin', sub: pointA?.label, data: endpointSummaries.a, color: '#175c76' },
@@ -1017,10 +1016,10 @@ export default function SafeCorridorPage() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <Card padding="p-5" className="space-y-3">
               <h2 className="text-sm font-bold text-ink inline-flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-risk-med" /> Hotspots Near Route (≤5 km)
+                <AlertTriangle className="w-4 h-4 text-risk-med" /> City centres near route (≤5 km)
               </h2>
               {(selectedRoute.nearby_hotspots || []).length === 0 ? (
-                <EmptyState title="No indexed hotspots within 5 km" description="This corridor stays clear of high-concentration city hotspot centroids." />
+                <EmptyState title="No city markers within 5 km of sampled points" description="This provides no information about street safety." />
               ) : (
                 <ul className="divide-y divide-line text-xs">
                   {selectedRoute.nearby_hotspots.map((hs, i) => (
@@ -1030,7 +1029,7 @@ export default function SafeCorridorPage() {
                         <p className="text-[11px] text-ink-muted font-mono">{hs.distance_km} km from corridor</p>
                       </div>
                       <Badge tone={hs.intensity >= 0.7 ? 'high' : hs.intensity >= 0.45 ? 'med' : 'low'}>
-                        {Math.round((hs.intensity || 0) * 100)}%
+                        Relative city volume {Math.round((hs.intensity || 0) * 100)}%
                       </Badge>
                     </li>
                   ))}
@@ -1068,10 +1067,10 @@ export default function SafeCorridorPage() {
 
             <Card padding="p-5" className="space-y-3">
               <h2 className="text-sm font-bold text-ink inline-flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-accent" /> Community Reports (≤2.5 km)
+                <MapPin className="w-4 h-4 text-accent" /> Verified reports (≤2.5 km)
               </h2>
               {corridorReports.length === 0 ? (
-                <EmptyState title="No reports near this corridor" description="Zero recent citizen safety reports sit within 2.5 km of the selected path." />
+                <EmptyState title="No reports near this corridor" description="No matching entries in the loaded report feed. Coverage may be incomplete." />
               ) : (
                 <ul className="divide-y divide-line text-xs max-h-64 overflow-y-auto">
                   {corridorReports.slice(0, 8).map((rp) => (
