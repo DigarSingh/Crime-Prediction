@@ -22,6 +22,7 @@ import {
 import { api } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
+import PublicAlerts from './PublicAlerts';
 
 const NAV_ITEMS = [
   { path: '/', label: 'Overview', icon: Activity },
@@ -109,6 +110,7 @@ export default function Layout({ children }) {
             </Link>
           );
         })}
+        <PublicAlerts />
       </nav>
 
       <div className="p-3 border-t border-white/10 space-y-2.5 shrink-0">

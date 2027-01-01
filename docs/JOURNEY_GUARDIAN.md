@@ -48,6 +48,14 @@ Set-Location android
 
 The output is `frontend/android/app/build/outputs/apk/debug/app-debug.apk`. This is a Capacitor debug build. The public endpoints in `frontend/.env.android` require the matching web and API release. Override them in `.env.android.local` for a separate HTTPS test deployment. Test background tracking, permissions, notification delivery, locked-screen behaviour, signal loss, battery restrictions and cancellation on a physical phone before release.
 
+## Optional Android public alerts
+
+The Android app can subscribe to the Firebase Cloud Messaging topic `crimesafe_public_alerts`. Put the Android client configuration for `in.crimesafe.journey` in `frontend/android/app/google-services.json` before building. Git ignores this local file. Builds without it hide the control. Keep server credentials out of the Android project.
+
+Open **More → Public alerts → Enable** to opt in. Android may request notification permission. The app waits for Firebase confirmation before showing a subscription. Choose **Disable** to unsubscribe. A pending change needs connectivity. Reopen the app to check its status. **Turn off** retries cancellation if a change remains unconfirmed.
+
+This topic is for general public announcements. Anyone using the app can subscribe. Keep private details, incident coordinates, journey links and check-in information out of broadcasts. The app handles messages in the foreground, and Android handles notification payloads in the background. Local journey reminders continue independently. This setup does not automatically forward reports or SOS events to the topic.
+
 ## Browser checks
 
 With the backend listening on port 5000, build and preview the frontend. In another PowerShell session in the frontend directory run the tests.
