@@ -55,8 +55,17 @@ test('mobile navigation, weak GPS, private viewer link, check-in and stop', asyn
   await page.evaluate(() => window.fix(30.32, 78.04, 100));
   await expect(page.getByText(/Guidance paused/)).toBeVisible();
   await page.evaluate(() => window.fix(30.32, 78.04));
+  let starts = 0;
+  page.on('request', req => {
+    if (req.method() === 'POST' && req.url().endsWith('/api/journeys/start')) starts++;
+  });
   await page.getByRole('button', { name: 'Share live location' }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(starts).toBe(0);
+  await page.getByRole('button', { name: 'Share live location' }).click();
+  await page.getByRole('button', { name: 'Start sharing' }).click();
   const url = await page.getByLabel('Private viewer link').inputValue();
+  expect(starts).toBe(1);
   expect(url).toContain('/journey#' + 'v'.repeat(43));
   expect(url).not.toContain('o'.repeat(43));
   await page.getByRole('button', { name: 'Check in now' }).click();
@@ -76,6 +85,7 @@ test('reroutes on sustained deviation and ends sharing on arrival', async ({ pag
   await page.goto(origin + '/safe-route?bLat=30.30&bLon=78.04');
   await page.getByRole('button', { name: 'Start navigation' }).click();
   await page.getByRole('button', { name: 'Share live location' }).click();
+  await page.getByRole('button', { name: 'Start sharing' }).click();
   await expect(page.getByLabel('Private viewer link')).toBeVisible();
   const rerouted = page.waitForRequest(req => req.url().endsWith('/api/safe-route') && req.method() === 'POST');
   for (let i = 0; i < 3; i++) {

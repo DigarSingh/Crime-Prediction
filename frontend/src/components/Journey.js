@@ -3,7 +3,7 @@ import { CircleMarker, MapContainer, Polyline, TileLayer, useMap } from 'react-l
 import { Link } from 'react-router-dom';
 import { api, API_URL } from '../api/client';
 import { directions, distance, reliable, updateProgress } from '../lib/navigation';
-import { alertDevice, enableAlerts, native, track } from '../lib/journeyDevice';
+import { alertDevice, enableAlerts, native, speakCue, stopVoice, track, voiceAvailable } from '../lib/journeyDevice';
 import { Button, Card, PageHeader } from './ui';
 import { getTileConfig } from './MapHelpers';
 
@@ -93,6 +93,7 @@ export default function Journey({ initial, destination, onExit }) {
   const [nearby, setNearby] = useState('');
   const [minutes, setMinutes] = useState(10);
   const [share, setShare] = useState(null);
+  const [confirmShare, setConfirmShare] = useState(false);
   const [notice, setNotice] = useState('');
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
@@ -101,6 +102,8 @@ export default function Journey({ initial, destination, onExit }) {
   const mounted = useRef(true);
   const active = useRef(true);
   const voiceOn = useRef(false);
+  const spokenKey = useRef('');
+  const currentKey = useRef('');
   const alertsOn = useRef(false);
   const checkAt = useRef(Date.now() + minutes * 60000);
   const prompted = useRef(false);
@@ -108,6 +111,15 @@ export default function Journey({ initial, destination, onExit }) {
   const routeRef = useRef(route);
   const currentSteps = useMemo(() => directions(route), [route]);
   const url = share && (import.meta.env.VITE_SHARE_ORIGIN || window.location.origin) + '/journey#' + share.viewer;
+
+  function announce(instruction) {
+    spokenKey.current = currentKey.current;
+    speakCue(instruction, () => {
+      voiceOn.current = false;
+      setVoice(false);
+      setReason('Voice guidance unavailable. Check your device speech settings.');
+    });
+  }
 
   function ask(message, early = false) {
     if (prompted.current) return;
@@ -159,17 +171,17 @@ export default function Journey({ initial, destination, onExit }) {
   useEffect(() => {
     if (ended) return;
     let live = true, progress = {}, lastGood = 0, lastSent = 0, lastPoll = 0, nextRoute = 0;
-    let rerouting = false, lastCue = '', steps = directions(initial);
+    let rerouting = false, steps = directions(initial);
     const seen = new Set();
     const controller = new AbortController();
     const invalid = () => {
       if (!live) return;
       progress = {};
       lastStop.current = null;
-      lastCue = '';
+      spokenKey.current = currentKey.current = '';
       setPoint(null);
       setCue('GPS unavailable or inaccurate. Guidance paused.');
-      window.speechSynthesis?.cancel();
+      if (voiceOn.current) stopVoice();
     };
     async function reroute(p) {
       rerouting = true;
@@ -186,7 +198,7 @@ export default function Journey({ initial, destination, onExit }) {
         setRoute(next);
         steps = directions(next);
         progress = {};
-        lastCue = '';
+        spokenKey.current = currentKey.current = '';
         setReason('Route updated. Waiting for GPS confirmation.');
       } catch {
         if (live) setReason('Recalculation failed. Previous route retained.');
@@ -232,7 +244,8 @@ export default function Journey({ initial, destination, onExit }) {
       }
       if (progress.off) {
         setCue('Off route. Turn guidance paused.');
-        window.speechSynthesis?.cancel();
+        if (voiceOn.current && spokenKey.current) stopVoice();
+        spokenKey.current = currentKey.current = '';
         if (progress.reroute && !rerouting && now >= nextRoute) {
           ask('You left the planned route. Are you okay?', true);
           reroute(p);
@@ -244,12 +257,8 @@ export default function Journey({ initial, destination, onExit }) {
       const remaining = Math.max(0, next.at - progress.match.along);
       const instruction = metres(remaining) + ' · ' + next.instruction;
       setCue(instruction);
-      const key = next.at + '-' + (remaining < 60 ? 'near' : 'ahead');
-      if (voiceOn.current && key !== lastCue && window.speechSynthesis) {
-        lastCue = key;
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(new SpeechSynthesisUtterance(instruction));
-      }
+      currentKey.current = next.at + '-' + (remaining < 60 ? 'near' : 'ahead');
+      if (voiceOn.current && currentKey.current !== spokenKey.current) announce(instruction);
     }, invalid);
     const timer = setInterval(() => {
       if (lastGood && Date.now() - lastGood > 15000) { invalid(); lastGood = 0; }
@@ -260,11 +269,12 @@ export default function Journey({ initial, destination, onExit }) {
       controller.abort();
       stop();
       clearInterval(timer);
-      window.speechSynthesis?.cancel();
+      if (voiceOn.current) stopVoice();
     };
   }, [ended, initial, destination]);
 
   async function startSharing() {
+    setConfirmShare(false);
     setBusy(true);
     try {
       const data = await send('start', null, { minutes });
@@ -305,10 +315,10 @@ export default function Journey({ initial, destination, onExit }) {
           <JourneyMap point={point} route={route} />
           <p>{nearby}</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" disabled={!window.speechSynthesis} aria-pressed={voice} onClick={() => {
+            <Button variant="secondary" disabled={!voiceAvailable} aria-pressed={voice} onClick={() => {
               voiceOn.current = !voice; setVoice(!voice);
-              if (voice) window.speechSynthesis.cancel();
-              else window.speechSynthesis.speak(new SpeechSynthesisUtterance(cue));
+              if (voice) stopVoice();
+              else announce(cue);
             }}>{voice ? 'Mute voice' : 'Enable voice'}</Button>
             <Button variant="secondary" onClick={async () => {
               const ok = await enableAlerts().catch(() => false);
@@ -336,7 +346,15 @@ export default function Journey({ initial, destination, onExit }) {
             }}>Copy private link</Button>
             <input aria-label="Private viewer link" className="w-full bg-canvas p-2 rounded" readOnly value={url} onFocus={e => e.target.select()} />
             <Button variant="secondary" onClick={() => closeShare('stop')}>Stop sharing</Button>
-          </div> : <Button disabled={busy || !point || !!prompt} onClick={startSharing}>Share live location</Button>}
+          </div> : confirmShare ? (
+            <div className="space-y-2 rounded-md border border-line p-3" role="group" aria-label="Confirm location sharing">
+              <p>Start uploading your location and create a viewer link? Only send it to someone you trust.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={() => setConfirmShare(false)}>Cancel</Button>
+                <Button disabled={busy || !point || !!prompt} onClick={startSharing}>Start sharing</Button>
+              </div>
+            </div>
+          ) : <Button disabled={busy || !point || !!prompt} onClick={() => setConfirmShare(true)}>Share live location</Button>}
           <p role="status">{notice}</p>
           <Button variant="secondary" disabled={busy} onClick={checkIn}>Check in now</Button>
         </Card>
