@@ -12,8 +12,9 @@ from app_pkg.routes.journeys import purge_expired
 from ingest_ncrb_actuals import score_actuals_against_forecasts
 
 
-def test_android_preflight_is_limited_to_public_endpoints(client):
-    headers = {"Origin": "https://localhost", "Access-Control-Request-Method": "POST",
+@pytest.mark.parametrize("origin", ["https://localhost", "https://digarsingh.github.io"])
+def test_public_clients_exclude_privileged_endpoints(client, origin):
+    headers = {"Origin": origin, "Access-Control-Request-Method": "POST",
                "Access-Control-Request-Headers": "Content-Type, X-Client-Id"}
     for path in ("/api/safe-route", "/api/journeys/start", "/api/nearby-insights"):
         response = client.options(path, headers=headers)
@@ -21,6 +22,9 @@ def test_android_preflight_is_limited_to_public_endpoints(client):
         assert response.headers.get("Access-Control-Allow-Credentials") == "true"
     for path in ("/api/auth/login", "/api/admin/overview", "/upload", "/api/upload"):
         assert "Access-Control-Allow-Origin" not in client.options(path, headers=headers).headers
+    assert client.get("/statistics", headers={"Origin": origin}).headers["Access-Control-Allow-Origin"] == origin
+    for other in ("https://other.github.io", "https://digarsingh.github.io.example.org"):
+        assert "Access-Control-Allow-Origin" not in client.get("/statistics", headers={"Origin": other}).headers
 
 
 def test_journey_capabilities_expiry_and_checkin(client, monkeypatch):

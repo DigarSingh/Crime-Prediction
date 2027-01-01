@@ -647,7 +647,11 @@ export default function NCRBIntelligence() {
                       <Bookmark className="w-3.5 h-3.5" /> {t.watchBtn}
                     </Button>
                   )}
-                  <Button
+                  {import.meta.env.MODE === 'pages' ? (
+                    <a href="https://crime-prediction-india.vercel.app/ncrb" className="text-xs text-accent underline">
+                      {t.aiBriefBtn} ↗
+                    </a>
+                  ) : <Button
                     variant="secondary"
                     size="sm"
                     disabled={districtAiBusy}
@@ -687,7 +691,7 @@ export default function NCRBIntelligence() {
                     }}
                   >
                     <Sparkles className="w-3.5 h-3.5" /> {districtAiBusy ? '…' : t.aiBriefBtn}
-                  </Button>
+                  </Button>}
                 </div>
                 {districtActionMsg && (
                   <p className="text-[11px] text-ink-secondary">{districtActionMsg}</p>

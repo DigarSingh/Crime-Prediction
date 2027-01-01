@@ -8,6 +8,7 @@
     "dev": "vite",
     "android:sync": "vite build --mode android --outDir dist-android && cap sync android",
     "build": "vite build",
+    "build:pages": "vite build --mode pages --base=/Crime-Prediction/ --outDir dist-pages",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

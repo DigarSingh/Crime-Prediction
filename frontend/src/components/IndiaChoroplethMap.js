@@ -111,7 +111,7 @@ export default function IndiaChoroplethMap({
     }
     let cancelled = false;
     setGeoLoading(true);
-    fetch(`/geo/${slug}.json`)
+    fetch(`${import.meta.env.BASE_URL}geo/${slug}.json`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled) {

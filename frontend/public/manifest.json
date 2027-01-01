@@ -1,13 +1,14 @@
 {
   "short_name": "CrimeSafe AI",
   "name": "CrimeSafe AI — Public Safety & Emergency Response",
-  "start_url": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "theme_color": "#11222b",
   "background_color": "#f3f5f4",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

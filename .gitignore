@@ -38,6 +38,7 @@ build/
 frontend/dist/
 frontend/dist-android/
 frontend/.env.android.local
+frontend/dist-pages/
 frontend/build/
 frontend/test-results/
 frontend/playwright-report/

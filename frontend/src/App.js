@@ -40,7 +40,7 @@ export default function App() {
       <LanguageProvider>
         <ToastProvider>
           <ErrorBoundary>
-            <Router>
+            <Router basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
               <Layout>
                 <Suspense fallback={<PageFallback />}>
                   <Routes>
@@ -52,7 +52,9 @@ export default function App() {
                     <Route path="/emergency" element={<EmergencyResponse />} />
                     <Route path="/analytics" element={<CrimeAnalytics />} />
                     <Route path="/ncrb" element={<NCRBIntelligence />} />
-                    <Route path="/admin" element={<AdminPanel />} />
+                    <Route path="/admin" element={import.meta.env.MODE === 'pages'
+                      ? <a className="text-accent underline" href="https://crime-prediction-india.vercel.app/admin">Open the secure admin console</a>
+                      : <AdminPanel />} />
                     <Route path="/about" element={<About />} />
                     <Route path="*" element={<Dashboard />} />
                   </Routes>

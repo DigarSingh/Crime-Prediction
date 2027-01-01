@@ -42,6 +42,7 @@ export default function Layout({ children }) {
   const menu = useRef(null);
   const [apiOnline, setApiOnline] = useState(null);
   const location = useLocation();
+  const currentPath = location.pathname.replace(/\/$/, '') || '/';
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
   const { lang, languages, setLang, t } = useLanguage();
@@ -90,7 +91,7 @@ export default function Layout({ children }) {
 
       <nav aria-label="Primary navigation" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
         {NAV_ITEMS.map(({ path, label, icon: Icon }) => {
-          const active = location.pathname === path;
+          const active = currentPath === path;
           return (
             <Link
               key={path}
@@ -211,12 +212,12 @@ export default function Layout({ children }) {
           </div>
           <nav className="mobile-tabs" aria-label="Primary navigation">
             {MOBILE_TABS.map(({ path, icon: Icon }, index) => (
-              <Link key={path} to={path} aria-current={location.pathname === path ? 'page' : undefined}>
+              <Link key={path} to={path} aria-current={currentPath === path ? 'page' : undefined}>
                 <Icon size={19} /><span>{labels[index]}</span>
               </Link>
             ))}
             <button type="button" aria-haspopup="dialog" aria-controls="mobile-menu"
-              data-selected={!MOBILE_TABS.some(item => item.path === location.pathname)}
+              data-selected={!MOBILE_TABS.some(item => item.path === currentPath)}
               onClick={() => menu.current.showModal()}>
               <Ellipsis size={20} /><span>{labels[4]}</span>
             </button>

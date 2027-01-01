@@ -1,6 +1,7 @@
 # CrimeSafe AI v3.4 — Public Safety Intelligence & Emergency Response
 
 [![CI](https://github.com/DigarSingh/Crime-Prediction/actions/workflows/ci.yml/badge.svg)](https://github.com/DigarSingh/Crime-Prediction/actions/workflows/ci.yml)
+[![GitHub Pages](https://img.shields.io/badge/Live%20App-GitHub%20Pages-175c76?logo=github&logoColor=white)](https://digarsingh.github.io/Crime-Prediction/)
 [![Live Frontend](https://img.shields.io/badge/Live%20App-Vercel-175c76?logo=vercel&logoColor=white)](https://crime-prediction-india.vercel.app)
 [![Backend API](https://img.shields.io/badge/API-Render-186954?logo=render&logoColor=white)](https://crimesafe-backend.onrender.com/api/health)
 [![Database](https://img.shields.io/badge/DB-Neon%20Postgres%2018-00e599?logo=postgresql&logoColor=11222b)](https://neon.tech)
@@ -164,6 +165,14 @@ npm start                                # http://127.0.0.1:3000
 ---
 
 ## Docker & Cloud Production Deployment
+
+### GitHub Pages
+
+Open [CrimeSafe on GitHub Pages](https://digarsingh.github.io/Crime-Prediction/). Pushes to `main` that change the frontend trigger the [Pages workflow](https://github.com/DigarSingh/Crime-Prediction/actions/workflows/pages.yml). It runs the frontend tests and publishes only `frontend/dist-pages/`. Run `npm run build:pages` from `frontend/` to reproduce the static build. Each React route has a directory entry point for direct links and reloads.
+
+The Pages site uses the existing Render API for public data and routing. Admin sign-in and authenticated AI features open on [Vercel](https://crime-prediction-india.vercel.app/). Keep secrets out of `.env.pages` because Vite bundles public variables into browser code.
+
+### Docker and hosted services
 
 ### Local Docker Compose
 ```bash

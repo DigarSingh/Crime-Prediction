@@ -1,18 +1,32 @@
 import { defineConfig, transformWithEsbuild } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const offlineShell = {
   name: 'offline-shell',
   apply: 'build',
   writeBundle(options, bundle) {
-    const assets = Object.keys(bundle).filter(name => /^assets\/.*\.(js|css)$/.test(name)).map(name => '/' + name);
+    const assets = Object.keys(bundle).filter(name => /^assets\/.*\.(js|css)$/.test(name));
     const worker = readFileSync('public/sw.js', 'utf8');
     const version = createHash('sha256').update(worker + assets.join()).digest('hex').slice(0, 12);
     writeFileSync(join(options.dir, 'sw.js'), worker.replace('REVISION', version)
       .replace('/* BUILD_ASSETS */', ', ' + assets.map(name => JSON.stringify(name)).join(', ')));
+  },
+};
+
+// Pages serves literal paths. Route entry points preserve query parameters
+// and let the browser keep private journey tokens in the URL fragment.
+const pagesRoutes = {
+  name: 'pages-routes',
+  apply: (_, env) => env.command === 'build' && env.mode === 'pages',
+  writeBundle({ dir }) {
+    const routes = ['predict', 'heatmap', 'safe-route', 'journey', 'emergency', 'analytics', 'ncrb', 'admin', 'about'];
+    for (const route of routes) {
+      mkdirSync(join(dir, route), { recursive: true });
+      copyFileSync(join(dir, 'index.html'), join(dir, route, 'index.html'));
+    }
   },
 };
 
@@ -29,7 +43,7 @@ const jsxInJsPlugin = {
 };
 
 export default defineConfig({
-  plugins: [jsxInJsPlugin, react(), offlineShell],
+  plugins: [jsxInJsPlugin, react(), offlineShell, pagesRoutes],
   optimizeDeps: {
     esbuildOptions: {
       loader: {

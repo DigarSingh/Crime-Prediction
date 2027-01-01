@@ -61,11 +61,11 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     CORS(
         app,
-        # Capacitor uses this origin independently of the hosted site's allowlist.
-        # Keep authentication and privileged endpoints on the web allowlist.
+        # Android and the public Pages site use only the public API. All Pages
+        # projects under the same account share an origin, so exclude admin routes.
         resources={
             r"^/(?:api/(?:admin|auth|upload)|upload)(?:/|$)": {"origins": Config.CORS_ORIGINS},
-            r"/.*": {"origins": [*Config.CORS_ORIGINS, "https://localhost"]},
+            r"/.*": {"origins": [*Config.CORS_ORIGINS, "https://localhost", "https://digarsingh.github.io"]},
         },
         supports_credentials=True,
         allow_headers=["Content-Type", "Authorization", "X-Admin-Key", "X-Client-Id"],
