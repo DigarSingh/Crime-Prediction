@@ -2,5 +2,9 @@
   "appId": "in.crimesafe.journey",
   "appName": "CrimeSafe AI",
   "webDir": "dist-android",
-  "android": { "useLegacyBridge": true }
+  "android": {
+    "useLegacyBridge": true,
+    "adjustMarginsForEdgeToEdge": "auto",
+    "backgroundColor": "#0c1924"
+  }
 }

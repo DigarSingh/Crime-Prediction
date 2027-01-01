@@ -39,7 +39,8 @@ export default function OfflineRoute({ route, stations }) {
       setMessage('Route and contacts saved on this device.');
     } catch { setMessage('Device storage unavailable.'); }
   }
-  return <Card padding="p-3" className="space-y-2 text-xs text-ink-secondary">
+  if (!route && !saved && !message) return null;
+  return <Card padding="p-3" className={`space-y-2 text-xs text-ink-secondary ${saved && !navigator.onLine ? 'order-first' : ''}`}>
     <div className="flex items-center gap-3 flex-wrap">
       <strong className="text-ink">Offline access</strong>
       <a className="text-accent underline" href="tel:112">Emergency 112</a>

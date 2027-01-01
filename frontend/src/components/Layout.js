@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -7,7 +7,10 @@ import {
   Compass,
   Landmark,
   Map,
-  Menu,
+  ChevronDown,
+  Ellipsis,
+  House,
+  ShieldCheck,
   Moon,
   PhoneCall,
   Route,
@@ -32,8 +35,11 @@ const NAV_ITEMS = [
   { path: '/about', label: 'Methodology', icon: BookOpen },
 ];
 
+const MOBILE_TABS = [
+  { ...NAV_ITEMS[0], icon: House }, NAV_ITEMS[2], NAV_ITEMS[3], NAV_ITEMS[1],
+];
 export default function Layout({ children }) {
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const menu = useRef(null);
   const [apiOnline, setApiOnline] = useState(null);
   const location = useLocation();
   const navigate = useNavigate();
@@ -41,8 +47,11 @@ export default function Layout({ children }) {
   const { lang, languages, setLang, t } = useLanguage();
 
   useEffect(() => {
-    setDrawerOpen(false);
+    menu.current?.close();
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }, [location.pathname]);
+
+  const labels = t.mobileTabs;
 
   useEffect(() => {
     let active = true;
@@ -61,13 +70,13 @@ export default function Layout({ children }) {
 
   const triggerEmergency = () => {
     navigate('/emergency');
-    setDrawerOpen(false);
+    menu.current?.close();
     setTimeout(() => {
       window.dispatchEvent(new CustomEvent('sosTriggered'));
     }, 100);
   };
 
-  const NavContent = ({ onSelect }) => (
+  const navContent = (
     <div className="flex flex-col h-full">
       <div className="px-4 h-16 flex items-center gap-3 border-b border-white/10 shrink-0">
         <div className="w-8 h-8 rounded-md bg-[#175c76] text-white flex items-center justify-center shrink-0">
@@ -86,7 +95,7 @@ export default function Layout({ children }) {
             <Link
               key={path}
               to={path}
-              onClick={onSelect}
+              onClick={() => menu.current?.close()}
               aria-current={active ? 'page' : undefined}
               className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                 active
@@ -158,82 +167,63 @@ export default function Layout({ children }) {
 
       {/* Fixed Desktop Sidebar Rail */}
       <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:fixed lg:inset-y-0 bg-rail z-40 border-r border-white/5">
-        <NavContent />
+        {navContent}
       </aside>
 
-      {/* Mobile Drawer Overlay */}
-      {drawerOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label="Navigation menu">
-          <button
-            type="button"
-            className="fixed inset-0 bg-black/50"
-            aria-label="Close navigation menu"
-            onClick={() => setDrawerOpen(false)}
-          />
-          <aside className="relative w-64 max-w-[80vw] bg-rail h-full flex flex-col shadow-raised">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(false)}
-              aria-label="Close menu"
-              className="absolute top-3.5 right-3 p-1.5 rounded-md text-[#d8e4e8] hover:bg-[#19313d]"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            <NavContent onSelect={() => setDrawerOpen(false)} />
-          </aside>
-        </div>
-      )}
+      <dialog
+        ref={menu}
+        id="mobile-menu"
+        aria-label="Navigation menu"
+        className="mobile-menu bg-rail text-white"
+        onClick={(event) => { if (event.target === menu.current) menu.current.close(); }}
+      >
+        <button type="button" onClick={() => menu.current.close()} aria-label="Close menu"
+          className="absolute top-2 right-2 grid place-items-center w-11 h-11 text-white">
+          <X size={20} />
+        </button>
+        {navContent}
+      </dialog>
 
-      {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-60">
-        {/* Mobile Header */}
-        <header className="lg:hidden sticky top-0 z-30 h-14 bg-rail text-white px-4 flex items-center justify-between border-b border-white/10">
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="Open navigation menu"
-              className="p-1.5 -ml-1.5 rounded-md text-[#d8e4e8] hover:bg-[#19313d]"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <Link to="/" className="flex items-center gap-2 font-bold text-sm tracking-tight text-white">
-              <Shield className="w-4 h-4 text-[#4aa3c4]" />
-              <span>CrimeSafe AI</span>
+        <header className="mobile-header lg:hidden sticky top-0 text-white">
+          <div className="mobile-toolbar">
+            <Link to="/" className="flex items-center gap-2 font-bold tracking-tight whitespace-nowrap">
+              <ShieldCheck size={26} strokeWidth={2.3} className="text-teal-300" />
+              <span>CrimeSafe <span className="text-teal-300">AI</span></span>
             </Link>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <select
-              value={lang}
-              onChange={(e) => setLang(e.target.value)}
-              aria-label={t.languageLabel || 'Language'}
-              className="bg-[#19313d] text-[#d8e4e8] border border-white/15 rounded px-1.5 py-1 text-[11px] font-medium max-w-[80px]"
-            >
-              {languages.map((l) => (
-                <option key={l.code} value={l.code} className="bg-[#11222b] text-white">
-                  {l.native}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              className="p-1.5 rounded-md text-[#d8e4e8] hover:bg-[#19313d]"
-            >
-              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            <label className="relative ml-auto flex justify-center items-center h-11 min-w-11 gap-0.5 text-xs font-bold rounded-lg focus-within:ring-2">
+              <span aria-hidden="true">{lang.toUpperCase()}</span>
+              <ChevronDown size={13} />
+              <select value={lang} onChange={(e) => setLang(e.target.value)}
+                aria-label={t.languageLabel || 'Language'} className="absolute inset-0 w-full opacity-0">
+                {languages.map(l => <option key={l.code} value={l.code}>{l.native}</option>)}
+              </select>
+            </label>
+            <button type="button" onClick={toggleTheme} className="grid place-items-center h-11 w-11"
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
+              {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
             </button>
-            <button
-              type="button"
-              onClick={triggerEmergency}
-              className="px-2.5 py-1 rounded bg-[#be3422] hover:bg-[#a62c1c] text-white text-xs font-bold"
-            >
-              112 SOS
+            <button type="button" onClick={triggerEmergency} className="h-11 flex items-center">
+              <span className="inline-flex items-center gap-1.5 bg-[#c6372e] rounded-full px-3 py-2.5 text-xs font-bold whitespace-nowrap">
+                <PhoneCall size={14} />112 SOS
+              </span>
             </button>
           </div>
+          <nav className="mobile-tabs" aria-label="Primary navigation">
+            {MOBILE_TABS.map(({ path, icon: Icon }, index) => (
+              <Link key={path} to={path} aria-current={location.pathname === path ? 'page' : undefined}>
+                <Icon size={19} /><span>{labels[index]}</span>
+              </Link>
+            ))}
+            <button type="button" aria-haspopup="dialog" aria-controls="mobile-menu"
+              data-selected={!MOBILE_TABS.some(item => item.path === location.pathname)}
+              onClick={() => menu.current.showModal()}>
+              <Ellipsis size={20} /><span>{labels[4]}</span>
+            </button>
+          </nav>
         </header>
 
-        <main id="main-content" className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <main id="main-content" className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
           {children}
         </main>
 

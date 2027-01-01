@@ -14,14 +14,14 @@ export function Card({ children, className = '', padding = 'p-5', ...props }) {
 
 export function PageHeader({ title, description, actions }) {
   return (
-    <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-line">
+    <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 pb-3 sm:pb-5 border-b border-line">
       <div className="min-w-0">
-        <h1 className="text-2xl font-bold tracking-tight text-ink leading-tight">{title}</h1>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-ink leading-tight">{title}</h1>
         {description && (
-          <p className="mt-1.5 text-sm text-ink-secondary max-w-[70ch] leading-relaxed">{description}</p>
+          <p className="mt-1.5 text-[13px] sm:text-sm text-ink-secondary max-w-[70ch] leading-relaxed">{description}</p>
         )}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2.5 shrink-0">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 sm:max-w-[50%]">{actions}</div>}
     </header>
   );
 }

@@ -1,6 +1,8 @@
 // Complete UI translations across 10 major Indian languages (merged over English base).
 export const BASE_EN = {
   brandSub: 'Civic Safety Atlas',
+  mobileTabs: ['Home', 'Map', 'Routes', 'Risk', 'More'],
+  cities: 'cities',
   nav: {
     '/': 'Overview',
     '/predict': 'Risk Prediction',
@@ -225,6 +227,7 @@ export const BASE_EN = {
 
 export const LOCALE_OVERRIDES = {
   hi: {
+    mobileTabs: ['होम', 'नक्शा', 'मार्ग', 'जोखिम', 'अन्य'], cities: 'शहर',
     brandSub: 'नागरिक सुरक्षा एटलस',
     nav: { '/': 'अवलोकन', '/predict': 'जोखिम अनुमान', '/heatmap': 'हॉटस्पॉट मानचित्र', '/safe-route': 'सुरक्षित मार्ग', '/emergency': 'आपातकाल', '/analytics': 'विश्लेषण एवं ML', '/ncrb': 'NCRB जिला ML', '/admin': 'प्रशासन कंसोल', '/about': 'पद्धति एवं नीति' },
     apiOnline: 'API सक्रिय', apiOffline: 'API ऑफ़लाइन', apiChecking: 'API जांच जारी',
@@ -288,6 +291,7 @@ export const LOCALE_OVERRIDES = {
     ],
   },
   bn: {
+    mobileTabs: ['হোম', 'মানচিত্র', 'পথ', 'ঝুঁকি', 'আরও'], cities: 'শহর',
     brandSub: 'নাগরিক নিরাপত্তা অ্যাটলাস',
     nav: { '/': 'সারসংক্ষেপ', '/predict': 'ঝুঁকি পূর্বাভাস', '/heatmap': 'হটস্পট মানচিত্র', '/safe-route': 'নিরাপদ রুট', '/emergency': 'জরুরি', '/analytics': 'বিশ্লেষণ ও ML', '/ncrb': 'NCRB জেলা ML', '/admin': 'অ্যাডমিন কনসোল', '/about': 'পদ্ধতি ও নীতি' },
     apiOnline: 'API সক্রিয়', apiOffline: 'API অফলাইন', apiChecking: 'API যাচাই চলছে',
@@ -350,6 +354,7 @@ export const LOCALE_OVERRIDES = {
     ],
   },
   mr: {
+    mobileTabs: ['मुख्य', 'नकाशा', 'मार्ग', 'धोका', 'आणखी'], cities: 'शहरे',
     brandSub: 'नागरी सुरक्षा नकाशा',
     nav: { '/': 'आढावा', '/predict': 'जोखीम अंदाज', '/heatmap': 'हॉटस्पॉट नकाशा', '/safe-route': 'सुरक्षित मार्ग', '/emergency': 'आपत्काल', '/analytics': 'विश्लेषण आणि ML', '/ncrb': 'NCRB जिल्हा ML', '/admin': 'प्रशासन कन्सोल', '/about': 'पद्धत व नीती' },
     apiOnline: 'API सक्रिय', apiOffline: 'API ऑफलाइन', apiChecking: 'API तपासत आहे',
@@ -412,6 +417,7 @@ export const LOCALE_OVERRIDES = {
     ],
   },
   ta: {
+    mobileTabs: ['முகப்பு', 'வரைபடம்', 'வழி', 'ஆபத்து', 'மேலும்'], cities: 'நகரங்கள்',
     brandSub: 'குடிமக்கள் பாதுகாப்பு அட்லஸ்',
     nav: { '/': 'மேலோட்டம்', '/predict': 'ஆபத்து கணிப்பு', '/heatmap': 'ஹாட்ஸ்பாட் வரைபடம்', '/safe-route': 'பாதுகாப்பு பாதை', '/emergency': 'அவசரம்', '/analytics': 'பகுப்பாய்வு & ML', '/ncrb': 'NCRB மாவட்ட ML', '/admin': 'நிர்வாகம்', '/about': 'முறை & நெறி' },
     apiOnline: 'API இயங்குகிறது', apiOffline: 'API ஆஃப்லைன்', apiChecking: 'சரிபார்க்கிறது',
@@ -474,6 +480,7 @@ export const LOCALE_OVERRIDES = {
     ],
   },
   te: {
+    mobileTabs: ['హోమ్', 'మ్యాప్', 'మార్గం', 'ముప్పు', 'ఇంకా'], cities: 'నగరాలు',
     brandSub: 'పౌర భద్రతా అట్లాస్',
     nav: { '/': 'అవలోకనం', '/predict': 'ప్రమాద అంచనా', '/heatmap': 'హాట్‌స్పాట్ మ్యాప్', '/safe-route': 'సురక్షిత మార్గం', '/emergency': 'అత్యవసరం', '/analytics': 'విశ్లేషణ & ML', '/ncrb': 'NCRB జిల్లా ML', '/admin': 'అడ్మిన్ కన్సోల్', '/about': 'పద్ధతి & నీతి' },
     apiOnline: 'API సక్రియం', apiOffline: 'API ఆఫ్‌లైన్', apiChecking: 'తనిఖీ చేస్తోంది',
@@ -536,6 +543,7 @@ export const LOCALE_OVERRIDES = {
     ],
   },
   gu: {
+    mobileTabs: ['હોમ', 'નકશો', 'માર્ગ', 'જોખમ', 'વધુ'], cities: 'શહેરો',
     brandSub: 'નાગરિક સુરક્ષા એટલસ',
     nav: { '/': 'ઝાંખી', '/predict': 'જોખમ આગાહી', '/heatmap': 'હોટસ્પોટ નકશો', '/safe-route': 'સુરક્ષિત માર્ગ', '/emergency': 'કટોકટી', '/analytics': 'વિશ્લેષણ & ML', '/ncrb': 'NCRB જિલ્લા ML', '/admin': 'એડમિન', '/about': 'પદ્ધતિ & નીતિ' },
     apiOnline: 'API સક્રિય', apiOffline: 'API ઓફલાઇન', apiChecking: 'તપાસી રહ્યું છે',
@@ -598,6 +606,7 @@ export const LOCALE_OVERRIDES = {
     ],
   },
   kn: {
+    mobileTabs: ['ಮುಖಪುಟ', 'ನಕ್ಷೆ', 'ಮಾರ್ಗ', 'ಅಪಾಯ', 'ಇನ್ನಷ್ಟು'], cities: 'ನಗರಗಳು',
     brandSub: 'ನಾಗರಿಕ ಸುರಕ್ಷತಾ ಅಟ್ಲಾಸ್',
     nav: { '/': 'ಅವಲೋಕನ', '/predict': 'ಅಪಾಯ ಊಹೆ', '/heatmap': 'ಹಾಟ್‌ಸ್ಪಾಟ್ ನಕ್ಷೆ', '/safe-route': 'ಸುರಕ್ಷಿತ ಮಾರ್ಗ', '/emergency': 'ತುರ್ತು', '/analytics': 'ವಿಶ್ಲೇಷಣೆ & ML', '/ncrb': 'NCRB ಜಿಲ್ಲಾ ML', '/admin': 'ನಿರ್ವಹಣೆ', '/about': 'ವಿಧಾನ & ನೀತಿ' },
     apiOnline: 'API ಸಕ್ರಿಯ', apiOffline: 'API ಆಫ್‌ಲೈನ್', apiChecking: 'ಪರಿಶೀಲಿಸುತ್ತಿದೆ',
@@ -660,6 +669,7 @@ export const LOCALE_OVERRIDES = {
     ],
   },
   pa: {
+    mobileTabs: ['ਘਰ', 'ਨਕਸ਼ਾ', 'ਰਸਤੇ', 'ਖ਼ਤਰਾ', 'ਹੋਰ'], cities: 'ਸ਼ਹਿਰ',
     brandSub: 'ਨਾਗਰਿਕ ਸੁਰੱਖਿਆ ਐਟਲਸ',
     nav: { '/': 'ਸੰਖੇਪ', '/predict': 'ਖ਼ਤਰਾ ਅਨੁਮਾਨ', '/heatmap': 'ਹੌਟਸਪੌਟ ਨਕਸ਼ਾ', '/safe-route': 'ਸੁਰੱਖਿਅਤ ਰਸਤਾ', '/emergency': 'ਐਮਰਜੈਂਸੀ', '/analytics': 'ਵਿਸ਼ਲੇਸ਼ਣ & ML', '/ncrb': 'NCRB ਜ਼ਿਲ੍ਹਾ ML', '/admin': 'ਐਡਮਿਨ', '/about': 'ਵਿਧੀ & ਨੀਤੀ' },
     apiOnline: 'API ਚਾਲੂ', apiOffline: 'API ਬੰਦ', apiChecking: 'ਜਾਂਚ ਜਾਰੀ',
@@ -722,6 +732,7 @@ export const LOCALE_OVERRIDES = {
     ],
   },
   ml: {
+    mobileTabs: ['ഹോം', 'മാപ്പ്', 'വഴി', 'അപകടം', 'മറ്റ്'], cities: 'നഗരങ്ങൾ',
     brandSub: 'പൗര സുരക്ഷാ അറ്റ്ലസ്',
     nav: { '/': 'അവലോകനം', '/predict': 'സാധ്യതാ പ്രവചനം', '/heatmap': 'ഹോട്ട്സ്പോട്ട് മാപ്പ്', '/safe-route': 'സുരക്ഷിത പാത', '/emergency': 'അടിയന്തരം', '/analytics': 'വിശകലനം & ML', '/ncrb': 'NCRB ജില്ലാ ML', '/admin': 'അഡ്മിൻ', '/about': 'രീതി & നയം' },
     apiOnline: 'API സജീവം', apiOffline: 'API ഓഫ്‌ലൈൻ', apiChecking: 'പരിശോധിക്കുന്നു',

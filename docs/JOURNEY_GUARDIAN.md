@@ -2,10 +2,10 @@
 
 ## Try a trip
 
-1. Open **Safe Route** and choose a start and destination. Select a route on the map or in the comparison table. The provider supplies the order. City markers represent relative city volume and use sampled route points.
+1. Open **Routes** on mobile or **Safe Route** on desktop and choose a start and destination. Select a route on the map or in the comparison table. The provider supplies the order. City markers represent relative city volume and use sampled route points.
 2. Choose **Start navigation** on a road route with driving steps. Geometric estimates have no driving guidance. Keep the browser in the foreground. Android requests location permission and uses a foreground location service for an active journey.
 3. Enable voice or device alerts if desired. GPS accuracy worse than 40 metres or a stale fix pauses guidance. Three fixes more than 80 metres off the route over at least four seconds trigger a new request. A failed request keeps the previous route.
-4. Select a check-in interval. Choose **Share live location** and then **Start sharing** to create a viewer link. Choosing **Cancel** leaves sharing off. Send the link yourself to someone you trust. A link beginning with localhost or 127.0.0.1 only works on the same machine. The viewer must keep the page open to receive updates and grant notification permission for device alerts.
+4. Select a check-in interval. Choose **Share live location** and then **Start sharing** to create a viewer link. Choosing **Cancel** leaves sharing off. Use **Copy private link** or **Draft SMS**. On a compatible phone, the latter opens a draft with the link in your messaging app. Select a trusted recipient there and review the message before sending. CrimeSafe does not read your contacts. Discarding the draft leaves sharing active until you choose **Stop sharing**. A link beginning with localhost or 127.0.0.1 only works on the same machine. The viewer must keep the page open to receive updates and grant notification permission for device alerts.
 5. Use **I'm okay** to acknowledge a prompt. The app prompts after a five-minute stop or sustained deviation. A missed check-in appears on the viewer page after a minute of grace. GPS or internet loss can cause a missed check-in. The app sends no automatic SMS, email or emergency dispatch.
 6. **Stop sharing** revokes location access while guidance continues. **End journey** stops guidance. Sustained proximity to the road endpoint also ends the journey. Test with simulated positions before field use.
 

@@ -163,7 +163,7 @@ function PlaceSearchInput({ id, label, point, pickActive, onTogglePick, onSelect
 
   return (
     <div className="space-y-1.5 relative">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor={id} className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
           <span
             className="w-4 h-4 rounded-full text-[10px] font-mono font-bold text-white inline-flex items-center justify-center shrink-0"
@@ -179,7 +179,7 @@ function PlaceSearchInput({ id, label, point, pickActive, onTogglePick, onSelect
             <button
               type="button"
               onClick={onUseGps}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border border-line bg-canvas text-ink-muted hover:text-ink transition-colors"
+              className="inline-flex items-center gap-1 min-h-9 lg:min-h-0 px-2 lg:px-1.5 py-0.5 rounded text-[11px] font-semibold border border-line bg-canvas text-ink-muted hover:text-ink transition-colors"
             >
               <Crosshair className="w-3 h-3" /> GPS
             </button>
@@ -187,7 +187,7 @@ function PlaceSearchInput({ id, label, point, pickActive, onTogglePick, onSelect
           <button
             type="button"
             onClick={onTogglePick}
-            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors ${
+            className={`inline-flex items-center gap-1 min-h-9 lg:min-h-0 px-2 lg:px-1.5 py-0.5 rounded text-[11px] font-semibold border transition-colors ${
               pickActive
                 ? 'bg-[#175c76] text-white border-[#175c76]'
                 : 'bg-canvas text-ink-muted border-line hover:text-ink'
@@ -544,12 +544,12 @@ export default function SafeCorridorPage() {
     distance(selectedRoute.waypoints.at(-1), [pointB.lat, pointB.lng]) <= 150);
 
   return (
-    <div className="space-y-6">
+    <div className="route-planner space-y-4 lg:space-y-6">
       <PageHeader
         title={t.safeRouteTitle}
         description={t.safeRouteDesc}
         actions={
-          <>
+          <div className="route-tools flex gap-2 flex-wrap">
             <Button variant="secondary" size="sm" onClick={handleSwap} disabled={!pointA || !pointB}>
               <ArrowLeftRight className="w-3.5 h-3.5" /> {t.swapPoints}
             </Button>
@@ -562,111 +562,113 @@ export default function SafeCorridorPage() {
             <Button variant="secondary" size="sm" onClick={handleClear}>
               <Trash2 className="w-3.5 h-3.5" /> {t.clear}
             </Button>
-          </>
+          </div>
         }
       />
 
-      <OfflineRoute route={canNavigate ? selectedRoute : null} stations={corridorStations} />
       {/* Route Planner Inputs + Interactive Map */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <Card padding="p-5" className="lg:col-span-4 space-y-4">
-          <PlaceSearchInput
-            id="sr-point-a"
-            label={t.pointALabel}
-            point={pointA}
-            pickActive={pickMode === 'A'}
-            onTogglePick={() => setPickMode((prev) => (prev === 'A' ? null : 'A'))}
-            onSelect={(pt) => {
-              setPointA(pt);
-              if (pointB) computeRoutes(pt, pointB);
-            }}
-            onUseGps={handleUseGpsForA}
-            markerColor="#175c76"
-            markerLetter="A"
-          />
-
-          <PlaceSearchInput
-            id="sr-point-b"
-            label={t.pointBLabel}
-            point={pointB}
-            pickActive={pickMode === 'B'}
-            onTogglePick={() => setPickMode((prev) => (prev === 'B' ? null : 'B'))}
-            onSelect={(pt) => {
-              setPointB(pt);
-              if (pointA) computeRoutes(pointA, pt);
-            }}
-            markerColor="#186954"
-            markerLetter="B"
-          />
-
-          <div className="pt-2 border-t border-line space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="sr-time" className="text-xs font-semibold text-ink-secondary inline-flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-accent" /> {t.departureTime}
-              </label>
-              <Badge tone={timeBand.tone}>{timeBand.caution ? 'Late-hour caution' : timeBand.label.split(' ')[0]}</Badge>
-            </div>
-            <input
-              id="sr-time"
-              type="time"
-              value={travelTime}
-              onChange={(e) => setTravelTime(e.target.value)}
-              className="w-full px-3 py-1.5 text-xs font-mono rounded-md border border-line-strong bg-canvas text-ink"
+        <div className="lg:col-span-4 flex flex-col gap-4">
+          <Card padding="p-4 lg:p-5" className="space-y-3 lg:space-y-4">
+            <PlaceSearchInput
+              id="sr-point-a"
+              label={t.pointALabel}
+              point={pointA}
+              pickActive={pickMode === 'A'}
+              onTogglePick={() => setPickMode((prev) => (prev === 'A' ? null : 'A'))}
+              onSelect={(pt) => {
+                setPointA(pt);
+                if (pointB) computeRoutes(pt, pointB);
+              }}
+              onUseGps={handleUseGpsForA}
+              markerColor="#175c76"
+              markerLetter="A"
             />
-            <p className="text-[11px] text-ink-muted">{timeBand.label}</p>
-          </div>
 
-          <Button
-            className="w-full"
-            onClick={() => computeRoutes(pointA, pointB)}
-            disabled={loading || !pointA || !pointB}
-          >
-            <Navigation className="w-4 h-4" />
-            {loading ? t.scoringCorridors : t.compareSafeRoutes}
-          </Button>
+            <PlaceSearchInput
+              id="sr-point-b"
+              label={t.pointBLabel}
+              point={pointB}
+              pickActive={pickMode === 'B'}
+              onTogglePick={() => setPickMode((prev) => (prev === 'B' ? null : 'B'))}
+              onSelect={(pt) => {
+                setPointB(pt);
+                if (pointA) computeRoutes(pointA, pt);
+              }}
+              markerColor="#186954"
+              markerLetter="B"
+            />
 
-          <div className="pt-2 border-t border-line space-y-2">
-            <p className="text-[11px] font-semibold text-ink-secondary">{t.quickCorridors}</p>
-            <div className="flex flex-col gap-1.5">
-              {CORRIDOR_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    setPointA({ ...preset.a });
-                    setPointB({ ...preset.b });
-                    setPickMode(null);
-                    computeRoutes(preset.a, preset.b);
-                  }}
-                  className="text-left px-2.5 py-1.5 text-[11px] rounded-md border border-line bg-canvas hover:bg-subtle text-ink-secondary hover:text-ink transition-colors"
-                >
-                  {preset.label}
-                </button>
-              ))}
+            <div className="pt-2 border-t border-line space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="sr-time" className="text-xs font-semibold text-ink-secondary inline-flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5 text-accent" /> {t.departureTime}
+                </label>
+                <Badge tone={timeBand.tone}>{timeBand.caution ? 'Late-hour caution' : timeBand.label.split(' ')[0]}</Badge>
+              </div>
+              <input
+                id="sr-time"
+                type="time"
+                value={travelTime}
+                onChange={(e) => setTravelTime(e.target.value)}
+                className="w-full px-3 py-1.5 text-xs font-mono rounded-md border border-line-strong bg-canvas text-ink"
+              />
+              <p className="text-[11px] text-ink-muted">{timeBand.label}</p>
             </div>
-          </div>
 
-          {selectedRoute && (
-            <div className="space-y-2 border-t border-line pt-3 text-xs text-ink-secondary">
-              <h2 className="font-bold text-ink text-sm">Journey Guardian</h2>
-              {canNavigate ? <>
-                <p>GPS powers directions. Nearby alerts send your position to CrimeSafe every 30 seconds. Rerouting sends your position to the routing provider. Sharing with a contact is optional.</p>
-                <Button className="w-full" onClick={() => { setNavigating(true); window.scrollTo(0, 0); }}>Start navigation</Button>
-              </> : <p>Driving directions unavailable. Choose a destination near a mapped road. Geometric estimates cannot guide a journey.</p>}
-            </div>
-          )}
-          {gmapsUrl && (
-            <a
-              href={gmapsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 w-full py-2 text-xs font-semibold rounded-md border border-line-strong bg-canvas hover:bg-subtle text-ink transition-colors"
+            <Button
+              className="w-full"
+              onClick={() => computeRoutes(pointA, pointB)}
+              disabled={loading || !pointA || !pointB}
             >
-              <ExternalLink className="w-3.5 h-3.5" /> Open in Google Maps
-            </a>
-          )}
-        </Card>
+              <Navigation className="w-4 h-4" />
+              {loading ? t.scoringCorridors : t.compareSafeRoutes}
+            </Button>
 
+            {selectedRoute && (
+              <div className="space-y-2 border-t border-line pt-3 text-xs text-ink-secondary">
+                <h2 className="font-bold text-ink text-sm">Journey Guardian</h2>
+                {canNavigate ? <>
+                  <p>GPS powers directions. Nearby alerts send your position to CrimeSafe every 30 seconds. Rerouting sends your position to the routing provider. Sharing with a contact is optional.</p>
+                  <Button className="w-full" onClick={() => { setNavigating(true); window.scrollTo(0, 0); }}>Start navigation</Button>
+                </> : <p>Driving directions unavailable. Choose a destination near a mapped road. Geometric estimates cannot guide a journey.</p>}
+              </div>
+            )}
+            <div className="pt-2 border-t border-line space-y-2">
+              <p className="text-[11px] font-semibold text-ink-secondary">{t.quickCorridors}</p>
+              <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-1">
+                {CORRIDOR_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setPointA({ ...preset.a });
+                      setPointB({ ...preset.b });
+                      setPickMode(null);
+                      computeRoutes(preset.a, preset.b);
+                    }}
+                    className="min-h-10 lg:min-h-0 text-left px-2.5 py-1.5 text-[11px] rounded-md border border-line bg-canvas hover:bg-subtle text-ink-secondary hover:text-ink transition-colors"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {gmapsUrl && (
+              <a
+                href={gmapsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 w-full py-2 text-xs font-semibold rounded-md border border-line-strong bg-canvas hover:bg-subtle text-ink transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" /> Open in Google Maps
+              </a>
+            )}
+          </Card>
+
+          <OfflineRoute route={canNavigate ? selectedRoute : null} stations={corridorStations} />
+        </div>
         <Card padding="p-0" className="lg:col-span-8 overflow-hidden relative">
           <div className="px-4 py-2.5 border-b border-line flex flex-wrap items-center justify-between gap-2 text-xs bg-surface">
             <span className="text-ink-secondary font-medium">

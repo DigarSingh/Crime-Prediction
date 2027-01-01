@@ -54,11 +54,47 @@ test.describe('CrimeSafe AI End-to-End', () => {
     await expect(page.getByText(/Sign in|Admin|not configured|Password/i).first()).toBeVisible({ timeout: 10000 });
   });
 
-  test('mobile viewport has no horizontal overflow on home', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+  test('mobile top navigation stays accessible across widths and languages', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 804 });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: /Operations Overview/i })).toBeVisible();
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow).toBeLessThanOrEqual(2);
+    const header = page.locator('.mobile-header');
+    await expect(header.getByText('112 SOS')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Plan route' })).toBeInViewport();
+    await expect(page.locator('.home-map-view')).toBeInViewport({ ratio: 1 });
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 804 });
+      // Font loading and chart resize observers can settle on the next frame.
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+      expect(await header.locator('.mobile-toolbar').evaluate(el =>
+        el.scrollWidth <= el.clientWidth && el.clientHeight <= 60)).toBe(true);
+    }
+    await page.setViewportSize({ width: 320, height: 720 });
+    for (const locale of ['bn', 'mr', 'ta', 'te', 'gu', 'kn', 'pa', 'ml', 'hi']) {
+      await header.getByRole('combobox').selectOption(locale);
+      await expect(page.locator('html')).toHaveAttribute('lang', locale);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    }
+    await expect(header.getByRole('link', { name: 'नक्शा' })).toBeVisible();
+    await header.getByRole('combobox').selectOption('en');
+    await page.setViewportSize({ width: 360, height: 750 });
+    await page.evaluate(() => window.scrollTo({ top: 600, behavior: 'instant' }));
+    await header.getByRole('button', { name: 'More' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await header.getByRole('link', { name: 'Map', exact: true }).click();
+    await expect(page.locator('.leaflet-container')).toBeInViewport({ ratio: 0.95 });
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await expect(page.locator('#heatmap-region')).toBeVisible();
+    await page.getByRole('button', { name: 'Route', exact: true }).click();
+    await expect(page.locator('#map-planner')).toBeVisible();
+    await header.getByRole('link', { name: 'Routes' }).click();
+    await expect(page.locator('#sr-point-a')).toBeInViewport();
+    await expect(header.getByRole('link', { name: 'Routes' })).toHaveAttribute('aria-current', 'page');
+    await header.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('dialog').locator('a[href="/about"]').click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page).toHaveURL(/\/about$/);
   });
 });

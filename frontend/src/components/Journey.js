@@ -282,7 +282,7 @@ export default function Journey({ initial, destination, onExit }) {
       owner.current = data.owner;
       setShare(data);
       checkAt.current = data.due * 1000;
-      setNotice('Copy the private link and send it to your trusted contact.');
+      setNotice('Sharing is active. Only send the private link to someone you trust.');
     } catch { setNotice('Unable to start sharing. Check your connection.'); }
     finally { setBusy(false); }
   }
@@ -346,6 +346,13 @@ export default function Journey({ initial, destination, onExit }) {
             }}>Copy private link</Button>
             <input aria-label="Private viewer link" className="w-full bg-canvas p-2 rounded" readOnly value={url} onFocus={e => e.target.select()} />
             <Button variant="secondary" onClick={() => closeShare('stop')}>Stop sharing</Button>
+            <div className="w-full space-y-2 border-t border-line pt-3">
+              <p className="text-xs text-ink-secondary">Choose your contact and review the message in your SMS app. Anyone with the link can view your location.</p>
+              <a className="inline-flex items-center min-h-11 px-3 rounded-lg border border-line-strong text-ink font-semibold"
+                href={`sms:?body=${encodeURIComponent('Follow my CrimeSafe journey. Please keep this link private. ' + url)}`}>
+                Draft SMS
+              </a>
+            </div>
           </div> : confirmShare ? (
             <div className="space-y-2 rounded-md border border-line p-3" role="group" aria-label="Confirm location sharing">
               <p>Start uploading your location and create a viewer link? Only send it to someone you trust.</p>

@@ -73,7 +73,7 @@ function ReportsTable({ reports, t }) {
 
 function CardHeader({ badgeTone, badgeLabel, totalCount, extStats, t }) {
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <div className="flex items-center gap-2 flex-wrap">
           <h2 className="text-base font-bold text-ink">{t.reportsTitle}</h2>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer, useMapEvents } from 'react-leaflet';
+import { Circle, CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMapEvents } from 'react-leaflet';
 import { Crosshair, Layers, MapPin, Navigation, PhoneCall, Route, Search } from 'lucide-react';
 import { api, extractErrorMessage } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
@@ -145,7 +145,17 @@ const ROUTE_PRESETS = [
 
 export default function CrimeHeatmap({ fullPage = false }) {
   const { theme } = useTheme();
-  const { t } = useLanguage();
+  const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 1023px)').matches);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 1023px)');
+    const resize = () => setCompact(query.matches);
+    query.addEventListener('change', resize);
+    return () => query.removeEventListener('change', resize);
+  }, []);
+  const previewOnly = compact && !fullPage;
+  const [showFilters, setShowFilters] = useState(false);
+  const [showPlanner, setShowPlanner] = useState(false);
+  const { lang, t } = useLanguage();
   const mapWrapRef = useRef(null);
   const [hotspots, setHotspots] = useState([]);
   const [geofences, setGeofences] = useState([]);
@@ -154,7 +164,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const [view, setView] = useState({ center: [22.5937, 78.9629], zoom: 5 });
+  const [view, setView] = useState({ center: [22.5937, 78.9629], zoom: compact ? 4 : 5 });
   const [basemap, setBasemap] = useState('street');
   const [region, setRegion] = useState('All India');
   const [riskFilter, setRiskFilter] = useState('ALL');
@@ -179,6 +189,11 @@ export default function CrimeHeatmap({ fullPage = false }) {
     setLoading(true);
     setError(null);
     try {
+      if (previewOnly) {
+        const response = await api.get('/hotspots');
+        setHotspots(response.data?.hotspots || []);
+        return;
+      }
       const [hsRes, gfRes, repRes, stRes] = await Promise.all([
         api.get('/hotspots'),
         api.get('/geofences'),
@@ -194,7 +209,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [previewOnly]);
 
   useEffect(() => {
     loadData();
@@ -364,6 +379,31 @@ export default function CrimeHeatmap({ fullPage = false }) {
       </label>
     </div>
   );
+
+  if (previewOnly) {
+    if (error) return <ErrorState message={error} onRetry={loadData} />;
+    const preview = getTileConfig(theme, theme === 'dark' ? 'dark' : 'light');
+    return (
+      <div className={`w-full h-full ${preview.filterClass}`}>
+        <MapContainer className="h-full w-full" center={[21, 80]} zoom={3.8} zoomSnap={0.1}
+          zoomControl={false} scrollWheelZoom={false} dragging={false} touchZoom={false}
+          doubleClickZoom={false} boxZoom={false} keyboard={false}>
+          <TileLayer url={preview.url} attribution={preview.attribution} />
+          {hotspots.map(h => (
+            <CircleMarker key={h.id} center={[h.lat, h.lng]}
+              radius={Math.max(4, Math.sqrt(h.intensity) * 11)}
+              pathOptions={{ color: theme === 'dark' ? '#092637' : '#ffffff', weight: 1.5,
+                fillColor: theme === 'dark' ? '#54e7d4' : '#087c83', fillOpacity: 0.85 }}>
+              <Popup>
+                <strong>{h.city}</strong> · {formatNumber(h.crime_count)} records
+                {h.is_synthetic_extension && ' (synthetic extension)'}
+              </Popup>
+            </CircleMarker>
+          ))}
+        </MapContainer>
+      </div>
+    );
+  }
 
   const mapBox = (
     <div
@@ -544,34 +584,43 @@ export default function CrimeHeatmap({ fullPage = false }) {
     </div>
   );
 
-  if (!fullPage) {
-    return (
-      <div className="w-full h-full relative">
-        {error ? <ErrorState message={error} onRetry={loadData} /> : mapBox}
-      </div>
-    );
-  }
+  if (!fullPage) return error ? <ErrorState message={error} onRetry={loadData} /> : mapBox;
 
   const currentHour = new Date().getHours();
   const isLateHour = currentHour >= 21 || currentHour < 6;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 lg:space-y-6">
       <PageHeader
-        title={t.hmTitle}
-        description={t.hmDesc}
+        title={compact ? t.nav['/heatmap'] : t.hmTitle}
+        description={compact ? null : t.hmDesc}
         actions={
-          <Button variant="secondary" size="sm" onClick={locateMe}>
-            <Crosshair className="w-3.5 h-3.5" />
-            {t.centerOnMe}
-          </Button>
+          <>
+            {compact && <>
+              <Button size="sm" variant={showFilters ? 'primary' : 'secondary'} className="min-h-10"
+                aria-expanded={showFilters} aria-controls="map-filters" onClick={() => setShowFilters(!showFilters)}>
+                <Layers size={15} />{lang === 'en' ? 'Filters' : t.mapLayers}
+              </Button>
+              <Button size="sm" variant={showPlanner ? 'primary' : 'secondary'} className="min-h-10"
+                aria-expanded={showPlanner} aria-controls="map-planner" onClick={() => {
+                  if (showPlanner) setPickingMode(null);
+                  setShowPlanner(!showPlanner);
+                }}>
+                <Route size={15} />{lang === 'en' ? 'Route' : t.nav['/safe-route']}
+              </Button>
+            </>}
+            <Button variant="secondary" size="sm" className="min-h-10" onClick={locateMe}>
+              <Crosshair className="w-3.5 h-3.5" />
+              {compact && lang === 'en' ? 'Locate' : t.centerOnMe}
+            </Button>
+          </>
         }
       />
 
       {error && <ErrorState message={error} onRetry={loadData} />}
 
       {/* Toolbar */}
-      <Card padding="p-3.5" className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <Card id="map-filters" padding="p-3.5" className={`${compact && !showFilters ? 'hidden' : 'flex'} flex-col lg:flex-row lg:items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2">
             <label htmlFor="heatmap-region" className="text-xs font-semibold text-ink-secondary">
@@ -653,7 +702,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
       </Card>
 
       {/* Safe Route Planner (OSRM / Local Geodesic fallback) */}
-      <Card padding="p-4" className="space-y-3">
+      <Card id="map-planner" padding="p-4" className={compact && !showPlanner ? 'hidden' : 'space-y-3'}>
         <form onSubmit={computeSafeRoute} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           <div className="md:col-span-4">
             <RouteSearchField
@@ -740,7 +789,7 @@ export default function CrimeHeatmap({ fullPage = false }) {
       {/* Map + Synced Hotspot Ledger */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2 space-y-3">
-          <div className="h-[540px] rounded-lg overflow-hidden border border-line shadow-plane">
+          <div className="h-[clamp(320px,54dvh,540px)] lg:h-[540px] rounded-xl overflow-hidden border border-line shadow-plane isolate">
             {mapBox}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
