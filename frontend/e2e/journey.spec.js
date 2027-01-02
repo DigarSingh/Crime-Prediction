@@ -7,6 +7,52 @@ const route = {
   steps: [{ point: [30.31, 78.04], instruction: 'Turn left on Park Road' }],
 };
 
+test('voice cues change with distance, replay on request and pause on bad GPS', async ({ page }) => {
+  await prepare(page);
+  await page.addInitScript(() => {
+    window.spoken = [];
+    window.speechSynthesis.speak = cue => window.spoken.push(cue.text);
+  });
+  await page.goto(origin + '/safe-route?bLat=30.30&bLon=78.04');
+  await page.getByRole('button', { name: 'Start navigation' }).click();
+  await expect(page.getByText(/km · Turn left/)).toBeVisible();
+  await page.getByRole('button', { name: 'Enable voice' }).click();
+  for (const lat of [30.3106, 30.3105, 30.3106, 30.31005]) {
+    await page.evaluate(x => window.fix(x, 78.04), lat);
+  }
+  await expect(page.getByText('Now · Turn left on Park Road')).toBeVisible();
+  const replay = page.getByRole('button', { name: 'Replay cue' });
+  await replay.click();
+  expect(await page.evaluate(() => window.spoken)).toEqual([
+    'In 1.1 kilometres, Turn left on Park Road', 'In 65 metres, Turn left on Park Road',
+    'In 55 metres, Turn left on Park Road', 'Turn left on Park Road', 'Turn left on Park Road',
+  ]);
+  await page.evaluate(() => window.fix(30.30985, 78.04));
+  await expect(page.getByRole('status').filter({ hasText: /Approach the destination/ })).toBeVisible();
+  await page.evaluate(() => window.fix(30.30985, 78.04, 95));
+  await expect(replay).toBeDisabled();
+});
+
+test('save a destination, reopen from Account and remove it without exposing it in the URL', async ({ page }) => {
+  await prepare(page);
+  await page.goto(origin + '/safe-route?bLat=30.30&bLon=78.04');
+  await page.locator('summary').filter({ hasText: 'Saved places' }).click();
+  await page.getByLabel('Destination name').fill('Library');
+  await page.getByRole('button', { name: 'Save destination' }).click();
+  await expect(page.getByText('Saved on this device.')).toBeVisible();
+  await page.getByRole('link', { name: 'Manage places' }).click();
+  await page.reload();
+  await expect(page.getByText('Library', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Plan route' }).click();
+  await expect(page).toHaveURL(origin + '/safe-route');
+  await expect(page.locator('#sr-point-b')).toHaveValue('Library');
+  await page.goto(origin + '/account');
+  await page.getByRole('button', { name: 'Remove Library' }).click();
+  await expect(page.getByText('Place removed.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Library', { exact: true })).toHaveCount(0);
+});
+
 async function prepare(page, road = true) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {

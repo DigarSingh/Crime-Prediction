@@ -44,7 +44,8 @@ def normalize_actuals_frame(df: pd.DataFrame) -> pd.DataFrame:
             col_map[c] = "state_name"
         elif low in {"district_name", "district", "dist_name", "dist"}:
             col_map[c] = "district_name"
-        elif low in {"total_crimes", "total", "total_ipc", "total_cognizable_crimes"}:
+        # IPC and combined IPC + SLL totals use different category definitions.
+        elif low in {"total_crimes", "total"}:
             col_map[c] = "total_crimes"
         elif low in {"violent_total", "violent"}:
             col_map[c] = "violent_total"

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Bookmark, Clock, Database, LogIn, LogOut, Sparkles, Trash2 } from 'lucide-react';
+import { Bookmark, Clock, Database, Sparkles, Trash2 } from 'lucide-react';
+import AccountPanel, { useSessionUser } from './AccountPanel';
 import { useLanguage } from '../context/LanguageContext';
 import {
   addWatchlistItem,
@@ -20,13 +21,7 @@ export default function NeonServicesCard() {
   const { t } = useLanguage();
   const [health, setHealth] = useState(null);
   const [aiStatus, setAiStatus] = useState(null);
-  const [sessionUser, setSessionUser] = useState(null);
-  const [authMode, setAuthMode] = useState('signin');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [authMsg, setAuthMsg] = useState('');
-  const [authBusy, setAuthBusy] = useState(false);
+  const [sessionUser, setSessionUser] = useSessionUser();
   const [city, setCity] = useState('Dehradun');
   const [briefMsg, setBriefMsg] = useState('');
   const [briefError, setBriefError] = useState(null);
@@ -92,59 +87,6 @@ export default function NeonServicesCard() {
     } catch (err) {
       setWatchMsg(err?.message || 'Could not remove item.');
     }
-  };
-
-  useEffect(() => {
-    const auth = getNeonAuthClient();
-    if (!auth) return;
-    auth
-      .getSession()
-      .then((res) => {
-        if (res?.data?.user) setSessionUser(res.data.user);
-      })
-      .catch(() => {});
-  }, []);
-
-  const handleAuthSubmit = async (e) => {
-    e.preventDefault();
-    const auth = getNeonAuthClient();
-    if (!auth) return;
-    setAuthBusy(true);
-    setAuthMsg('');
-    try {
-      const res =
-        authMode === 'signup'
-          ? await auth.signUp.email({ name: name.trim() || email.split('@')[0], email, password })
-          : await auth.signIn.email({ email, password });
-      const { data, error } = res || {};
-      if (error) {
-        setAuthMsg(error.message || (authMode === 'signup' ? 'Sign-up failed.' : 'Sign-in failed.'));
-      } else if (data?.user) {
-        setSessionUser(data.user);
-        setPassword('');
-        setAuthMsg(authMode === 'signup' ? 'Account created and signed in.' : 'Signed in with Neon Auth.');
-      } else if (authMode === 'signup') {
-        setAuthMsg('Check your email to verify your account, then sign in.');
-      }
-    } catch (err) {
-      const msg = err?.message || 'Unable to reach Neon Auth.';
-      setAuthMsg(
-        /failed to fetch|network/i.test(msg)
-          ? 'Could not reach Neon Auth (*.aws.neon.tech). Enable Secure DNS (1.1.1.1) in browser settings or switch networks.'
-          : msg
-      );
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  const handleSignOut = async () => {
-    const auth = getNeonAuthClient();
-    if (!auth) return;
-    await auth.signOut().catch(() => {});
-    setSessionUser(null);
-    setBriefMsg('');
-    setAuthMsg('Signed out.');
   };
 
   const handleRequestBrief = async () => {
@@ -258,84 +200,7 @@ export default function NeonServicesCard() {
 
       {isNeonAuthEnabled && (
         <div className="pt-3 border-t border-line grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-2.5">
-            <h3 className="text-sm font-bold text-ink">Citizen Account (Neon Auth)</h3>
-            {sessionUser ? (
-              <div className="flex items-center justify-between gap-2 p-3 rounded-md bg-canvas border border-line text-xs">
-                <span className="font-mono text-ink truncate">{sessionUser.email || sessionUser.id}</span>
-                <Button variant="secondary" size="sm" onClick={handleSignOut}>
-                  <LogOut className="w-3.5 h-3.5" /> Sign out
-                </Button>
-              </div>
-            ) : (
-              <form onSubmit={handleAuthSubmit} className="space-y-2">
-                <div className="flex gap-2 text-[11px] font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => { setAuthMode('signin'); setAuthMsg(''); }}
-                    className={`px-2 py-0.5 rounded ${authMode === 'signin' ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:text-ink'}`}
-                  >
-                    {t.signIn}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setAuthMode('signup'); setAuthMsg(''); }}
-                    className={`px-2 py-0.5 rounded ${authMode === 'signup' ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:text-ink'}`}
-                  >
-                    {t.createAccount}
-                  </button>
-                </div>
-                {authMode === 'signup' && (
-                  <div>
-                    <label htmlFor="neon-name" className="block text-[11px] font-semibold text-ink-secondary mb-1">Name</label>
-                    <input
-                      id="neon-name"
-                      type="text"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink"
-                    />
-                  </div>
-                )}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <label htmlFor="neon-email" className="block text-[11px] font-semibold text-ink-secondary mb-1">Email</label>
-                    <input
-                      id="neon-email"
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="neon-password" className="block text-[11px] font-semibold text-ink-secondary mb-1">Password</label>
-                    <input
-                      id="neon-password"
-                      type="password"
-                      required
-                      minLength={authMode === 'signup' ? 8 : undefined}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-xs rounded-md border border-line-strong bg-canvas text-ink"
-                    />
-                  </div>
-                </div>
-                <Button type="submit" variant="secondary" size="sm" disabled={authBusy}>
-                  <LogIn className="w-3.5 h-3.5" />{' '}
-                  {authBusy
-                    ? authMode === 'signup'
-                      ? 'Creating...'
-                      : 'Signing in...'
-                    : authMode === 'signup'
-                    ? 'Create account'
-                    : 'Sign in'}
-                </Button>
-              </form>
-            )}
-            {authMsg && <p className="text-[11px] text-ink-secondary">{authMsg}</p>}
-          </div>
+          <AccountPanel user={sessionUser} onUser={user => { setSessionUser(user); setBriefMsg(''); }} />
 
           <div className="space-y-2.5">
             <h3 className="text-sm font-bold text-ink">AI Safety Brief (Authenticated)</h3>

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CircleMarker, MapContainer, Polyline, TileLayer, useMap } from 'react-leaflet';
 import { Link } from 'react-router-dom';
 import { api, API_URL } from '../api/client';
-import { directions, distance, reliable, updateProgress } from '../lib/navigation';
+import { directions, distance, nextGuidance, reliable, updateProgress } from '../lib/navigation';
 import { alertDevice, enableAlerts, native, speakCue, stopVoice, track, voiceAvailable } from '../lib/journeyDevice';
 import { Button, Card } from './ui';
 import { getTileConfig } from './MapHelpers';
@@ -14,7 +14,6 @@ import { LocateFixed, Radar } from 'lucide-react';
 
 const send = (action, token, fields = {}) => api.post('/api/journeys/' + action, { token, ...fields }).then(r => r.data);
 const clock = seconds => new Date(seconds * 1000).toLocaleTimeString();
-const metres = m => m > 999 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
 
 function Follow({ point }) {
   const map = useMap();
@@ -104,6 +103,7 @@ export default function Journey({ initial, destination, onExit }) {
   const [route, setRoute] = useState(initial);
   const [point, setPoint] = useState(null);
   const [cue, setCue] = useState('Waiting for GPS…');
+  const [guidance, setGuidance] = useState(null);
   const [reason, setReason] = useState('');
   const [voice, setVoice] = useState(false);
   const [alerts, setAlerts] = useState(false);
@@ -199,6 +199,14 @@ export default function Journey({ initial, destination, onExit }) {
     if (ended) return;
     let live = true, progress = {}, lastGood = 0, lastSent = 0, lastPoll = 0, nextRoute = 0;
     let rerouting = false, steps = directions(initial);
+    let guidanceState = null;
+    function pauseGuidance(message) {
+      guidanceState = null;
+      setGuidance(null);
+      setCue(message);
+      if (voiceOn.current && spokenKey.current) stopVoice();
+      spokenKey.current = currentKey.current = '';
+    }
     let requestId = 0;
     const controller = new AbortController();
     const invalid = () => {
@@ -209,19 +217,19 @@ export default function Journey({ initial, destination, onExit }) {
       setNearby(null);
       progress = {};
       lastStop.current = null;
-      spokenKey.current = currentKey.current = '';
       setPoint(null);
-      setCue('GPS unavailable or inaccurate. Guidance paused.');
-      if (voiceOn.current) stopVoice();
+      setReason('');
+      pauseGuidance('GPS unavailable or inaccurate. Guidance paused.');
     };
     async function reroute(p) {
+      const deviation = progress.since;
       rerouting = true;
       setReason('Finding a new road route…');
       try {
         const { data } = await api.post('/api/safe-route', {
           origin_lat: p[0], origin_lon: p[1], dest_lat: destination.lat, dest_lon: destination.lng,
         }, { signal: controller.signal });
-        if (!live || !active.current || !progress.off) return;
+        if (!live || !active.current || progress.since !== deviation) return;
         const next = data.route?.safest_route;
         if (!next?.steps?.length || next.waypoints?.length < 2 ||
             distance(next.waypoints.at(-1), [destination.lat, destination.lng]) > 150) throw Error();
@@ -229,10 +237,10 @@ export default function Journey({ initial, destination, onExit }) {
         setRoute(next);
         steps = directions(next);
         progress = {};
-        spokenKey.current = currentKey.current = '';
-        setReason('Route updated. Waiting for GPS confirmation.');
+        pauseGuidance('Route updated. Waiting for GPS confirmation.');
+        setReason('');
       } catch {
-        if (live) setReason('Recalculation failed. Previous route retained.');
+        if (live && progress.since === deviation) setReason('Recalculation failed. Previous route retained.');
       } finally {
         nextRoute = Date.now() + 30000;
         rerouting = false;
@@ -272,9 +280,7 @@ export default function Journey({ initial, destination, onExit }) {
         });
       }
       if (progress.off) {
-        setCue('Off route. Turn guidance paused.');
-        if (voiceOn.current && spokenKey.current) stopVoice();
-        spokenKey.current = currentKey.current = '';
+        pauseGuidance('Off route. Turn guidance paused.');
         if (progress.reroute && !rerouting && now >= nextRoute) {
           ask('You left the planned route. Are you okay?', true);
           reroute(p);
@@ -282,12 +288,11 @@ export default function Journey({ initial, destination, onExit }) {
         return;
       }
       setReason('');
-      const next = steps.find(step => step.at > progress.match.along + 8) || steps.at(-1);
-      const remaining = Math.max(0, next.at - progress.match.along);
-      const instruction = metres(remaining) + ' · ' + next.instruction;
-      setCue(instruction);
-      currentKey.current = next.at + '-' + (remaining < 60 ? 'near' : 'ahead');
-      if (voiceOn.current && currentKey.current !== spokenKey.current) announce(instruction);
+      guidanceState = nextGuidance(steps, progress.match.along, guidanceState);
+      setGuidance(guidanceState);
+      setCue(guidanceState.cue);
+      currentKey.current = guidanceState.key;
+      if (voiceOn.current && currentKey.current !== spokenKey.current) announce(guidanceState.speech);
     }, invalid);
     const timer = setInterval(() => {
       if (lastGood && Date.now() - lastGood > 15000) { invalid(); lastGood = 0; }
@@ -345,6 +350,10 @@ export default function Journey({ initial, destination, onExit }) {
       <div className="grid lg:grid-cols-3 gap-4">
         <Card padding="p-3 sm:p-5" className="space-y-3 min-w-0 lg:col-span-2">
           <h2 role="status" className="font-bold text-lg">{cue}</h2>
+          {guidance && <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-secondary">
+            <strong className="text-accent">{guidance.remaining} remaining</strong>
+            {guidance.following && <span>Then {guidance.following}</span>}
+          </div>}
           {reason && <p>{reason}</p>}
           <JourneyMap point={point} route={route} />
           <section className="bg-canvas rounded-xl border border-line p-3 space-y-1.5" aria-label="Nearby reports" aria-live="polite">
@@ -364,8 +373,9 @@ export default function Journey({ initial, destination, onExit }) {
             <Button variant="secondary" disabled={!voiceAvailable} aria-pressed={voice} onClick={() => {
               voiceOn.current = !voice; setVoice(!voice);
               if (voice) stopVoice();
-              else announce(cue);
+              else if (guidance) announce(guidance.speech);
             }}>{voice ? 'Mute voice' : 'Enable voice'}</Button>
+            {voice && <Button variant="secondary" disabled={!guidance} onClick={() => announce(guidance.speech)}>Replay cue</Button>}
             <Button variant="secondary" aria-pressed={alerts} onClick={async () => {
               const ok = !alerts && await enableAlerts().catch(() => false);
               alertsOn.current = ok; setAlerts(ok);
@@ -373,7 +383,9 @@ export default function Journey({ initial, destination, onExit }) {
             }}>{alerts ? 'Disable device alerts' : 'Enable device alerts'}</Button>
           </div>
           <details><summary className="cursor-pointer">All driving steps</summary>
-            <ol className="list-decimal pl-5">{currentSteps.map((s, i) => <li key={i}>{s.instruction}</li>)}</ol>
+            <ol className="list-decimal pl-5">{currentSteps.map((s, i) => <li key={i}
+              aria-current={i === guidance?.index ? 'step' : undefined}
+              className={i === guidance?.index ? 'font-bold text-accent' : ''}>{s.instruction}</li>)}</ol>
           </details>
         </Card>
         <Card padding="p-3 sm:p-5" className="space-y-4 min-w-0">

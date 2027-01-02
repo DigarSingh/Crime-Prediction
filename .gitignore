@@ -66,3 +66,10 @@ graphify-out/
 # OS
 Thumbs.db
 .neon
+*.p12
+*.dpapi
+*.jks
+*.keystore
+*.apk
+*.aab
+*.idsig

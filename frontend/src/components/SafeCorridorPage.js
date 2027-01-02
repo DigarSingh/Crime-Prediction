@@ -3,7 +3,8 @@ import Journey from './Journey';
 import RouteInsights from './RouteInsights';
 import OfflineRoute from './OfflineRoute';
 import { distance, project } from '../lib/navigation';
-import { useSearchParams } from 'react-router-dom';
+import { SavedDestinations } from './AccountPlaces';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   Circle,
   MapContainer,
@@ -260,7 +261,9 @@ export default function SafeCorridorPage() {
     return { ...CORRIDOR_PRESETS[0].a };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const destination = useLocation().state?.destination;
   const initialB = useMemo(() => {
+    if (destination) return destination;
     const la = parseFiniteCoord(searchParams.get('bLat'), -90, 90);
     const ln = parseFiniteCoord(searchParams.get('bLon'), -180, 180);
     if (la != null && ln != null) {
@@ -598,6 +601,11 @@ export default function SafeCorridorPage() {
               markerColor="#186954"
               markerLetter="B"
             />
+            <SavedDestinations point={pointB} onSelect={pt => {
+              setPickMode(null);
+              setPointB(pt);
+              if (pointA) computeRoutes(pointA, pt);
+            }} />
 
             <div className="pt-2 border-t border-line space-y-2">
               <div className="flex items-center justify-between gap-2">

@@ -25,6 +25,7 @@ export function speakCue(text, onError) {
   if (!voiceAvailable) return failed();
   window.speechSynthesis.cancel();
   const cue = new SpeechSynthesisUtterance(text);
+  cue.lang = 'en-IN';
   cue.onerror = failed;
   window.speechSynthesis.speak(cue);
 }

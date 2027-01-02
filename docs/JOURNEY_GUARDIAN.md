@@ -41,6 +41,12 @@ For forecast validation, download the populated district list from the admin pan
 
 Load the production build online once and select **Save route on device**. The browser stores one road outline, driving steps and up to eight nearby station records. Reopen `/safe-route` offline. The saved route remains in that browser until replaced, removed or cleared with site data. Map tiles, live tracking, rerouting and notifications depend on connectivity.
 
+## Places and navigation
+
+In Safe Route, expand **Saved places** under the destination to choose a place or save a name and coordinates. **Account & places** lists destinations and opens them in the planner. Planning a route sends coordinates to the routing service. Device saves are available to anyone using that app profile and persist through account sign-out. GitHub Pages keeps them only until reload. On the hosted web app, users can explicitly choose account storage after signing in. Android links to the website for account access and keeps its own list on the phone.
+
+Voice guidance can be enabled during a journey. Use **Replay cue** to hear the current instruction again. The app pauses guidance when GPS is unreliable or the phone goes off route. Test with simulated GPS before road use.
+
 ## Android build
 
 Use JDK 21 and Android SDK Platform 35. Set ANDROID_HOME or add sdk.dir in android/local.properties. The app uses Android text-to-speech for English directions. From the frontend folder run the following commands in PowerShell.
@@ -53,6 +59,12 @@ Set-Location android
 ```
 
 The output is `frontend/android/app/build/outputs/apk/debug/app-debug.apk`. This is a Capacitor debug build. The public endpoints in `frontend/.env.android` require the matching web and API release. Override them in `.env.android.local` for a separate HTTPS test deployment. Test background tracking, permissions, notification delivery, locked-screen behaviour, signal loss, battery restrictions and cancellation on a physical phone before release.
+
+### Signed local builds on Windows
+
+Use JDK 21, Android build tools 35.0.0 and the Firebase client configuration described below. From the frontend directory, run `./android/build-release.ps1` under the Windows account that provisioned the key. It syncs web assets and builds unsigned artifacts first. The script reads a pre-provisioned PKCS12 keystore, public certificate and Windows-protected password from the current user's local application data directory. It verifies the signer on the APK and AAB and checks APK alignment and the release manifest.
+
+The default output directory is `android/app/build/outputs/signed`. The script performs no upload. Keep the private key and recovery credentials in separate secure backups. A copy of the encrypted password file alone may be unusable on another computer or account. Use a separate device for the signed build. The debug installation has a different certificate, and removing it can erase local data.
 
 ## Optional Android public alerts
 

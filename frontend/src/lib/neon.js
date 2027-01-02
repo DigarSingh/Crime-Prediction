@@ -15,7 +15,7 @@ export const NEON_REALTIME_URL = (import.meta.env.VITE_NEON_REALTIME_URL || '').
 export const NEON_AUTH_URL = resolvePublicUrl(import.meta.env.VITE_NEON_AUTH_URL);
 
 export const isNeonRealtimeEnabled = Boolean(NEON_FUNCTION_URL && NEON_REALTIME_URL);
-export const isNeonAuthEnabled = Boolean(NEON_AUTH_URL);
+export const isNeonAuthEnabled = Boolean(NEON_AUTH_URL) && import.meta.env.MODE !== 'android';
 export const isNeonFunctionEnabled = Boolean(NEON_FUNCTION_URL);
 
 let _realtimeClient = null;

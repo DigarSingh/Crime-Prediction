@@ -143,6 +143,13 @@ def test_admin_template_covers_frozen_districts_without_placeholders(auth_client
     assert report["metrics"]["persistence_mae"] is not None
 
 
+@pytest.mark.parametrize("column", ["total_ipc", "total_cognizable_crimes"])
+def test_drift_rejects_incompatible_category_totals(column):
+    rows = [{"year": 2023, "state": "Delhi", "district": "East", column: 100}]
+    with pytest.raises(ValueError, match="total_crimes"):
+        score_actuals_against_forecasts(pd.DataFrame(rows), pd.DataFrame())
+
+
 def test_drift_rejects_wrong_year_duplicates_and_negative_counts():
     row = dict(year=2023, state_name="Delhi", district_name="East", total_crimes=4)
     for rows in [[dict(row, year=2024)], [row, row], [dict(row, total_crimes=-1)]]:

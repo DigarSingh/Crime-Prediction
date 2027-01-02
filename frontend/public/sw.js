@@ -19,7 +19,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith(BASE)) return;
   const route = url.pathname.slice(BASE.length);
-  if (request.mode === 'navigate' && /^(?:index\.html|safe-route|heatmap|predict|emergency|contacts|analytics|ncrb|about|journey)?\/?$/.test(route)) {
+  if (request.mode === 'navigate' && /^(?:index\.html|safe-route|heatmap|predict|emergency|contacts|account|analytics|ncrb|about|journey)?\/?$/.test(route)) {
     event.respondWith(fetch(request).catch(() => caches.match(BASE + 'index.html', { cacheName: CACHE_NAME })));
   } else if (OFFLINE_ASSETS.includes(url.pathname)) {
     event.respondWith(caches.match(url.pathname, { cacheName: CACHE_NAME, ignoreVary: true }).then(hit => hit || fetch(request)));

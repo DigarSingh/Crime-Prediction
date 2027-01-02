@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bar, Line } from 'react-chartjs-2';
+import RegisteredCases from './RegisteredCases';
 import {
   Activity,
   ArrowUpDown,
@@ -310,6 +311,7 @@ export default function NCRBIntelligence() {
         )}
       </div>
 
+      <RegisteredCases />
       {/* National Trend & Top Categories */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card padding="p-5" className="space-y-4">
