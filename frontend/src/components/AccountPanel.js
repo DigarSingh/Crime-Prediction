@@ -44,10 +44,10 @@ export default function AccountPanel({ user, onUser }) {
       const { data, error } = res || {};
       if (error) {
         setAuthMsg(error.message || (authMode === 'signup' ? 'Sign-up failed.' : 'Sign-in failed.'));
-      } else if (data?.user && (await auth.getSession())?.data?.user) {
+      } else if (data?.user?.id && (await auth.getSession())?.data?.user?.id === data.user.id) {
         onUser(data.user);
         setPassword('');
-        setAuthMsg(authMode === 'signup' ? 'Account created and signed in.' : 'Signed in with Neon Auth.');
+        setAuthMsg(authMode === 'signup' ? 'Account created and signed in.' : 'Signed in.');
       } else if (authMode === 'signup') {
         setPassword('');
         setAuthMsg('Check your email to verify your account, then sign in.');

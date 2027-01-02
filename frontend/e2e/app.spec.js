@@ -1,6 +1,22 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('CrimeSafe AI End-to-End', () => {
+  test('public privacy and deletion pages work on a narrow screen without signing in', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto('/account');
+    await page.getByRole('link', { name: 'Delete account' }).click();
+    await expect(page.getByRole('heading', { name: 'Delete your CrimeSafe AI account' })).toBeVisible();
+    const draft = await page.getByRole('link', { name: 'Open email draft' }).getAttribute('href');
+    const mail = new URL(draft);
+    expect(mail.protocol).toBe('mailto:');
+    expect(mail.pathname).toBe('shivakoranga2004@gmail.com');
+    expect(mail.searchParams.get('subject')).toBe('Delete my CrimeSafe AI account');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    await page.getByRole('link', { name: 'Read the privacy policy' }).click();
+    await expect(page.getByRole('heading', { name: 'CrimeSafe AI privacy policy' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('link', { name: 'Request account and data deletion' })).toBeVisible();
+  });
   test('dashboard loads live KPIs and switches theme', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: /Operations Overview/i })).toBeVisible();

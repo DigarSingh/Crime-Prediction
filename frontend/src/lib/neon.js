@@ -1,4 +1,6 @@
 import { createAuthClient } from '@neon/auth';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { accountFetch } from './androidAccountTransport';
 import { createRealtimeClient } from '@neon/realtime/client';
 
 function resolvePublicUrl(raw) {
@@ -15,7 +17,14 @@ export const NEON_REALTIME_URL = (import.meta.env.VITE_NEON_REALTIME_URL || '').
 export const NEON_AUTH_URL = resolvePublicUrl(import.meta.env.VITE_NEON_AUTH_URL);
 
 export const isNeonRealtimeEnabled = Boolean(NEON_FUNCTION_URL && NEON_REALTIME_URL);
-export const isNeonAuthEnabled = Boolean(NEON_AUTH_URL) && import.meta.env.MODE !== 'android';
+const android = import.meta.env.MODE === 'android';
+const nativeAccount = android && Capacitor.getPlatform() === 'android' &&
+  NEON_AUTH_URL === 'https://crime-prediction-india.vercel.app/neon-auth' &&
+  NEON_FUNCTION_URL === 'https://crime-prediction-india.vercel.app/neon-api';
+if (nativeAccount) {
+  window.fetch = accountFetch(window.fetch.bind(window), options => CapacitorHttp.request(options));
+}
+export const isNeonAuthEnabled = android ? nativeAccount : Boolean(NEON_AUTH_URL);
 export const isNeonFunctionEnabled = Boolean(NEON_FUNCTION_URL);
 
 let _realtimeClient = null;

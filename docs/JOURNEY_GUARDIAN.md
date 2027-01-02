@@ -43,13 +43,13 @@ Load the production build online once and select **Save route on device**. The b
 
 ## Places and navigation
 
-In Safe Route, expand **Saved places** under the destination to choose a place or save a name and coordinates. **Account & places** lists destinations and opens them in the planner. Planning a route sends coordinates to the routing service. Device saves are available to anyone using that app profile and persist through account sign-out. GitHub Pages keeps them only until reload. On the hosted web app, users can explicitly choose account storage after signing in. Android links to the website for account access and keeps its own list on the phone.
+In Safe Route, expand **Saved places** under the destination to choose a place or save a name and coordinates. **Account & places** lists destinations and opens them in the planner. Planning a route sends coordinates to the routing service. Device saves are available to anyone using that app profile and persist through account sign-out. GitHub Pages keeps them only until reload. Android and the hosted web app offer optional account storage after sign-in. Saving a place locally never uploads existing device saves to the account.
 
-Voice guidance can be enabled during a journey. Use **Replay cue** to hear the current instruction again. The app pauses guidance when GPS is unreliable or the phone goes off route. Test with simulated GPS before road use.
+Use **Preview voice guidance** in Safe Route to play a sample without starting a journey. Voice guidance can be enabled during a journey. Use **Replay cue** to hear the current instruction again. The app pauses guidance when GPS is unreliable or the phone goes off route. Test with simulated GPS before road use.
 
 ## Android build
 
-Use JDK 21 and Android SDK Platform 35. Set ANDROID_HOME or add sdk.dir in android/local.properties. The app uses Android text-to-speech for English directions. From the frontend folder run the following commands in PowerShell.
+Use JDK 21 and Android SDK Platform 36. Set ANDROID_HOME or add sdk.dir in android/local.properties. The app uses Android text-to-speech for English directions. From the frontend folder run the following commands in PowerShell.
 
 ```powershell
 npm.cmd ci

@@ -3,6 +3,7 @@
   "appName": "CrimeSafe AI",
   "webDir": "dist-android",
   "android": {
+    "loggingBehavior": "none",
     "useLegacyBridge": true,
     "adjustMarginsForEdgeToEdge": "auto",
     "backgroundColor": "#0c1924"

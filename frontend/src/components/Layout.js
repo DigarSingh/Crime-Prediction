@@ -241,6 +241,7 @@ export default function Layout({ children }) {
             </p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 shrink-0">
               <span className="text-ink-secondary font-medium whitespace-nowrap">Made By Digar</span>
+              <Link to="/privacy" className="hover:text-ink">Privacy policy</Link>
               <Link to="/about" className="hover:text-ink transition-colors whitespace-nowrap">
                 {t.footerMethodology}
               </Link>

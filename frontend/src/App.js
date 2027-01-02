@@ -18,6 +18,7 @@ const NCRBIntelligence = lazy(() => import('./components/NCRBIntelligence'));
 const AdminPanel = lazy(() => import('./components/AdminPanel'));
 const About = lazy(() => import('./components/About'));
 const AccountPlaces = lazy(() => import('./components/AccountPlaces'));
+const Privacy = lazy(() => import('./components/Privacy'));
 const TrustedContacts = lazy(() => import('./components/TrustedContacts'));
 
 function PageFallback() {
@@ -53,6 +54,8 @@ export default function App() {
                     <Route path="/safe-route" element={<SafeCorridorPage />} />
                     <Route path="/emergency" element={<EmergencyResponse />} />
                     <Route path="/account" element={<AccountPlaces />} />
+                    <Route path="/privacy" element={<Privacy />} />
+                    <Route path="/delete-account" element={<Privacy removal />} />
                     <Route path="/contacts" element={<TrustedContacts />} />
                     <Route path="/analytics" element={<CrimeAnalytics />} />
                     <Route path="/ncrb" element={<NCRBIntelligence />} />

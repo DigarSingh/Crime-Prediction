@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Journey from './Journey';
+import VoicePreview from './VoicePreview';
 import RouteInsights from './RouteInsights';
 import OfflineRoute from './OfflineRoute';
 import { distance, project } from '../lib/navigation';
@@ -633,11 +634,12 @@ export default function SafeCorridorPage() {
               {loading ? t.scoringCorridors : t.compareSafeRoutes}
             </Button>
 
+            <VoicePreview />
             {selectedRoute && (
               <div className="space-y-2 border-t border-line pt-3 text-xs text-ink-secondary">
                 <h2 className="font-bold text-ink text-sm">Journey Guardian</h2>
                 {canNavigate ? <>
-                  <p>GPS powers directions. Nearby alerts send your position to CrimeSafe every 30 seconds. Rerouting sends your position to the routing provider. Sharing with a contact is optional.</p>
+                  <p>CrimeSafe uses GPS for directions while a journey is active, including when the screen is locked on Android. Nearby alerts send your location to CrimeSafe every 30 seconds. Rerouting sends it to the routing provider. Contact sharing is optional. Tap End journey to stop tracking.</p>
                   <Button className="w-full" onClick={() => { setNavigating(true); window.scrollTo({ top: 0, behavior: 'instant' }); }}>Start navigation</Button>
                 </> : <p>Driving directions unavailable. Choose a destination near a mapped road. Geometric estimates cannot guide a journey.</p>}
               </div>

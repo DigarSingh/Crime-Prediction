@@ -53,6 +53,26 @@ test('save a destination, reopen from Account and remove it without exposing it 
   await expect(page.getByText('Library', { exact: true })).toHaveCount(0);
 });
 
+test('voice preview plays a sample and releases speech without starting GPS', async ({ page }) => {
+  await prepare(page);
+  await page.addInitScript(() => {
+    window.speechSynthesis.speak = cue => { window.sampleCue = cue; };
+  });
+  await page.goto(origin + '/safe-route');
+  const preview = page.getByRole('button', { name: 'Preview voice guidance' });
+  await preview.click();
+  await expect(page.getByText('Playing sample…')).toBeVisible();
+  expect(await page.evaluate(() => window.sampleCue.text)).toBe('Sample directions. In 50 metres, turn left');
+  expect(await page.evaluate(() => window.fix)).toBeUndefined();
+  await page.evaluate(() => window.sampleCue.onend());
+  await expect(page.getByText(/Sample finished/)).toBeVisible();
+  await preview.click();
+  await page.getByRole('button', { name: 'Stop sample' }).click();
+  await page.evaluate(() => window.sampleCue.onerror());
+  await expect(preview).toBeVisible();
+  await expect(page.getByText(/Could not play voice/)).toHaveCount(0);
+});
+
 async function prepare(page, road = true) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {

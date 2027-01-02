@@ -104,6 +104,7 @@ export function SavedDestinations({ point, onSelect }) {
           <input type="checkbox" checked={account} onChange={e => setAccount(e.target.checked)} />
           Save name and coordinates to my account
         </label>}
+        {!user && isNeonAuthEnabled && <Link className="block text-accent" to="/account">Sign in to access account places</Link>}
         <Button variant="secondary" disabled={!selected || busy} onClick={() => change(selected, null, account && canSync)}>
           <Bookmark size={16} /> Save destination
         </Button>
@@ -139,10 +140,14 @@ export default function AccountPlaces() {
       {message && <p role="status" className="text-sm">{message}</p>}
       <Link to="/safe-route" className="inline-flex items-center gap-2 text-accent font-semibold min-h-11">Open Safe Route</Link>
     </Card>
-    <Card padding="p-4">
+    <Card padding="p-4" className="space-y-4">
       {isNeonAuthEnabled ? <AccountPanel user={user} onUser={setUser} /> :
         <p className="text-sm">For account saves, <a className="text-accent underline" target="_blank" rel="noreferrer"
           href="https://crime-prediction-india.vercel.app/account">sign in on the CrimeSafe website</a>. Device saves stay separate.</p>}
+      <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-accent border-t border-line pt-3">
+        <Link to="/privacy">Privacy policy</Link>
+        <Link to="/delete-account">Delete account</Link>
+      </div>
     </Card>
   </div>;
 }

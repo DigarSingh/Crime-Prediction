@@ -15,11 +15,12 @@ export function stopVoice() {
   else window.speechSynthesis?.cancel();
 }
 
-export function speakCue(text, onError) {
+export function speakCue(text, onError, onDone) {
   const id = ++utterance;
   const failed = () => { if (id === utterance) onError(); };
+  const done = () => { if (id === utterance) onDone?.(); };
   if (native) {
-    TextToSpeech.speak({ text, lang: 'en-IN' }).catch(failed);
+    TextToSpeech.speak({ text, lang: 'en-IN' }).then(done, failed);
     return;
   }
   if (!voiceAvailable) return failed();
@@ -27,6 +28,7 @@ export function speakCue(text, onError) {
   const cue = new SpeechSynthesisUtterance(text);
   cue.lang = 'en-IN';
   cue.onerror = failed;
+  cue.onend = done;
   window.speechSynthesis.speak(cue);
 }
 
