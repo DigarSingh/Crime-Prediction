@@ -630,7 +630,7 @@ export default function SafeCorridorPage() {
                 <h2 className="font-bold text-ink text-sm">Journey Guardian</h2>
                 {canNavigate ? <>
                   <p>GPS powers directions. Nearby alerts send your position to CrimeSafe every 30 seconds. Rerouting sends your position to the routing provider. Sharing with a contact is optional.</p>
-                  <Button className="w-full" onClick={() => { setNavigating(true); window.scrollTo(0, 0); }}>Start navigation</Button>
+                  <Button className="w-full" onClick={() => { setNavigating(true); window.scrollTo({ top: 0, behavior: 'instant' }); }}>Start navigation</Button>
                 </> : <p>Driving directions unavailable. Choose a destination near a mapped road. Geometric estimates cannot guide a journey.</p>}
               </div>
             )}

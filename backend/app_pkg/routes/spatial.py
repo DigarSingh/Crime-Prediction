@@ -26,6 +26,7 @@ def nearby_insights():
         return jsonify(error=error), 400
     now = datetime.now(timezone.utc)
     recent = []
+    recent_500m = []
     total = within_500m = 0
     hours = [0] * 24
     days = [0] * 7
@@ -49,6 +50,8 @@ def nearby_insights():
             days[local.weekday()] += 1
             if stamp >= now - timedelta(hours=24):
                 recent.append(report.id)
+                if distance <= 0.5:
+                    recent_500m.append(report.id)
 
     geo = current_app.extensions["geo_pipeline"]
     nearest = geo.find_nearest_indexed_locality(lat, lon)
@@ -65,7 +68,8 @@ def nearby_insights():
             }
     stations = current_app.extensions["analytics_service"].find_nearest_stations(lat, lon, 10, 3)
     result = jsonify(total=total, within_500m=within_500m, hours=hours, days=days,
-                     recent=recent, history=history, stations=[s for s in stations if s["distance_km"] <= 10])
+                     recent=recent, recent_500m=recent_500m, history=history,
+                     stations=[s for s in stations if s["distance_km"] <= 10])
     result.headers["Cache-Control"] = "no-store"
     return result
 

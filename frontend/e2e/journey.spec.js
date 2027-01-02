@@ -29,7 +29,7 @@ async function prepare(page, road = true) {
     const mocks = {
       '/api/safe-route': { route: { provider: road ? 'osrm_open_source' : 'local_geodesic_estimate',
         safest_route: road ? route : { ...route, steps: [] }, alternative_routes: [] } },
-      '/api/nearby-insights': { recent: [1], total: 1, within_500m: 1, hours: Array(24).fill(0), days: Array(7).fill(0), stations: [] },
+      '/api/nearby-insights': { recent: [1], recent_500m: [1], total: 1, within_500m: 1, hours: Array(24).fill(0), days: Array(7).fill(0), stations: [] },
       '/api/journeys/start': { viewer: 'v'.repeat(43), owner: 'o'.repeat(43), due: Date.now() / 1000 + 300 },
       '/api/journeys/view': { status: 'missed', due: Date.now() / 1000 - 70 },
       '/api/journeys/check': { due: Date.now() / 1000 + 300 },
@@ -52,8 +52,24 @@ test('mobile navigation, weak GPS, private viewer link, check-in and stop', asyn
   await page.getByRole('button', { name: 'Start navigation' }).click();
   await expect(page.getByRole('heading', { name: 'Journey Guardian' })).toBeVisible();
   await expect(page.getByText(/km · Turn left/)).toBeVisible();
+  const feed = page.getByRole('region', { name: 'Nearby reports' });
+  await expect(feed).toContainText('1 within 500 m');
+  const map = page.locator('.leaflet-container');
+  await expect(map).toBeInViewport({ ratio: 0.99 });
+  const bounds = await map.boundingBox();
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual((await feed.boundingBox()).y);
+  const x = bounds.x + bounds.width / 3;
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y + 60, { steps: 6 });
+  await page.mouse.up();
+  const recenter = page.getByRole('button', { name: 'Recenter' });
+  await recenter.click();
+  await expect(recenter).toHaveCount(0);
   await page.evaluate(() => window.fix(30.32, 78.04, 100));
   await expect(page.getByText(/Guidance paused/)).toBeVisible();
+  await expect(feed).toContainText('Waiting for accurate GPS');
   await page.evaluate(() => window.fix(30.32, 78.04));
   let starts = 0;
   page.on('request', req => {
@@ -85,6 +101,45 @@ test('mobile navigation, weak GPS, private viewer link, check-in and stop', asyn
   expect(errors).toEqual([]);
   await page.goto(url);
   await expect(page.getByText(/Missed check-in. Contact/)).toBeVisible();
+});
+
+test('trusted contacts stay local and only populate a draft after confirmation', async ({ page }) => {
+  await prepare(page);
+  const requests = [];
+  page.on('request', r => requests.push(r.url() + (r.postData() || '')));
+  const click = name => page.getByRole('button', { name, exact: true }).click();
+  await page.goto(origin + '/contacts');
+  await click('Add trusted contact');
+  await page.getByLabel('Contact name').fill('Demo contact');
+  await page.getByLabel('Phone number').fill('+1 (202) 555-0143');
+  await click('Save contact');
+  await expect(page.getByRole('link', { name: 'Call Demo contact' })).toHaveAttribute('href', 'tel:+12025550143');
+  await page.reload();
+  await click('Edit');
+  await page.getByLabel('Contact name').fill('Test recipient');
+  await click('Save contact');
+  await page.goto(origin + '/safe-route?bLat=30.30&bLon=78.04');
+  await click('Start navigation');
+  await click('Share live location');
+  const draft = page.getByRole('link', { name: 'Draft SMS' });
+  await expect(draft).toHaveCount(0);
+  expect(requests.some(r => r.includes('/api/journeys/start'))).toBe(false);
+  await click('Start sharing');
+  const picker = page.getByLabel('SMS recipient');
+  await expect(picker).toHaveValue('');
+  await picker.selectOption('+12025550143');
+  const sms = new URL(await draft.getAttribute('href'));
+  expect(sms.pathname).toBe('+12025550143');
+  expect(sms.searchParams.get('body')).toContain('/journey#' + 'v'.repeat(43));
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('v'.repeat(43));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await click('Stop sharing');
+  await expect(draft).toHaveCount(0);
+  await page.getByText('Manage contacts', { exact: true }).click();
+  await click('Remove');
+  await click('Confirm removal');
+  await expect(page.getByText('Test recipient')).toHaveCount(0);
+  expect(requests.join(' ')).not.toMatch(/2025550143|Test.recipient|Demo.contact/);
 });
 
 test('reroutes on sustained deviation and ends sharing on arrival', async ({ page }) => {

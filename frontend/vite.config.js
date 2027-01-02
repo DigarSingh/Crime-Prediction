@@ -22,7 +22,7 @@ const pagesRoutes = {
   name: 'pages-routes',
   apply: (_, env) => env.command === 'build' && env.mode === 'pages',
   writeBundle({ dir }) {
-    const routes = ['predict', 'heatmap', 'safe-route', 'journey', 'emergency', 'analytics', 'ncrb', 'admin', 'about'];
+    const routes = ['predict', 'heatmap', 'safe-route', 'journey', 'emergency', 'contacts', 'analytics', 'ncrb', 'admin', 'about'];
     for (const route of routes) {
       mkdirSync(join(dir, route), { recursive: true });
       copyFileSync(join(dir, 'index.html'), join(dir, route, 'index.html'));

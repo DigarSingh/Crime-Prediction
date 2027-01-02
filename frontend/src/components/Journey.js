@@ -4,8 +4,13 @@ import { Link } from 'react-router-dom';
 import { api, API_URL } from '../api/client';
 import { directions, distance, reliable, updateProgress } from '../lib/navigation';
 import { alertDevice, enableAlerts, native, speakCue, stopVoice, track, voiceAvailable } from '../lib/journeyDevice';
-import { Button, Card, PageHeader } from './ui';
+import { Button, Card } from './ui';
 import { getTileConfig } from './MapHelpers';
+import { ContactList, useContacts } from './TrustedContacts';
+import { journeySms } from '../lib/trustedContacts';
+import { newReportNotice, summarizeReports } from '../lib/nearbyAlerts';
+import { useTheme } from '../context/ThemeContext';
+import { LocateFixed, Radar } from 'lucide-react';
 
 const send = (action, token, fields = {}) => api.post('/api/journeys/' + action, { token, ...fields }).then(r => r.data);
 const clock = seconds => new Date(seconds * 1000).toLocaleTimeString();
@@ -13,16 +18,28 @@ const metres = m => m > 999 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' 
 
 function Follow({ point }) {
   const map = useMap();
-  useEffect(() => { if (point) map.panTo(point, { animate: false }); }, [map, point]);
-  return null;
+  const [follow, setFollow] = useState(true);
+  useEffect(() => {
+    const pause = () => setFollow(false);
+    map.on('dragstart', pause);
+    return () => { map.off('dragstart', pause); };
+  }, [map]);
+  useEffect(() => { if (point && follow) map.panTo(point, { animate: false }); }, [map, point, follow]);
+  if (follow || !point) return null;
+  return <button type="button" className="absolute right-3 bottom-7 z-[800] flex items-center gap-1 bg-surface text-ink min-h-11 px-3 rounded-xl shadow-raised font-semibold"
+    onClick={event => { event.stopPropagation(); setFollow(true); }}>
+    <LocateFixed size={16} /> Recenter
+  </button>;
 }
 
 function JourneyMap({ point, route }) {
-  const tile = getTileConfig('light', 'street');
+  const { theme } = useTheme();
+  const tile = getTileConfig(theme, 'street');
   return (
-    <MapContainer center={point || route.waypoints[0]} zoom={16} className="h-72 w-full rounded-lg">
+    <MapContainer center={point || route.waypoints[0]} zoom={16} className={`w-full rounded-xl isolate ${tile.filterClass}`}
+      style={{ height: 'clamp(220px, 35dvh, 380px)' }}>
       <TileLayer url={tile.url} attribution={tile.attribution} />
-      {route && <Polyline positions={route.waypoints} color="#186954" weight={6} />}
+      {route && <Polyline positions={route.waypoints} color={theme === 'dark' ? '#58e1cc' : '#186954'} weight={6} />}
       {point && <CircleMarker center={point} radius={9} color="white" fillColor="#175c76" fillOpacity={1} />}
       <Follow point={point} />
     </MapContainer>
@@ -90,9 +107,12 @@ export default function Journey({ initial, destination, onExit }) {
   const [reason, setReason] = useState('');
   const [voice, setVoice] = useState(false);
   const [alerts, setAlerts] = useState(false);
-  const [nearby, setNearby] = useState('');
+  const [nearby, setNearby] = useState(null);
+  const notified = useRef(new Set());
   const [minutes, setMinutes] = useState(10);
   const [share, setShare] = useState(null);
+  const [contacts, setContacts] = useContacts();
+  const [recipient, setRecipient] = useState('');
   const [confirmShare, setConfirmShare] = useState(false);
   const [notice, setNotice] = useState('');
   const [prompt, setPrompt] = useState('');
@@ -112,6 +132,12 @@ export default function Journey({ initial, destination, onExit }) {
   const currentSteps = useMemo(() => directions(route), [route]);
   const url = share && (import.meta.env.VITE_SHARE_ORIGIN || window.location.origin) + '/journey#' + share.viewer;
 
+  useEffect(() => {
+    if (!alerts || !nearby?.ids || ended) return;
+    const notice = newReportNotice(nearby, notified.current);
+    if (notice) alertDevice(notice);
+  }, [alerts, nearby, ended]);
+
   function announce(instruction) {
     spokenKey.current = currentKey.current;
     speakCue(instruction, () => {
@@ -130,6 +156,7 @@ export default function Journey({ initial, destination, onExit }) {
   }
 
   async function closeShare(action) {
+    setRecipient('');
     const token = owner.current;
     if (!token) return;
     owner.current = null;
@@ -172,10 +199,14 @@ export default function Journey({ initial, destination, onExit }) {
     if (ended) return;
     let live = true, progress = {}, lastGood = 0, lastSent = 0, lastPoll = 0, nextRoute = 0;
     let rerouting = false, steps = directions(initial);
-    const seen = new Set();
+    let requestId = 0;
     const controller = new AbortController();
     const invalid = () => {
       if (!live) return;
+      requestId++;
+      // Allow a quicker refresh on recovery without polling on every noisy fix.
+      lastPoll = Math.min(lastPoll, Date.now() - 20000);
+      setNearby(null);
       progress = {};
       lastStop.current = null;
       spokenKey.current = currentKey.current = '';
@@ -208,15 +239,13 @@ export default function Journey({ initial, destination, onExit }) {
       }
     }
     async function poll(p) {
+      const current = ++requestId;
       try {
         const { data } = await api.post('/api/nearby-insights', { latitude: p[0], longitude: p[1] }, { signal: controller.signal });
-        if (!live) return;
-        const fresh = data.recent.some(id => !seen.has(id));
-        data.recent.forEach(id => seen.add(id));
-        const text = data.recent.length + ' verified report(s) submitted within 1 km in the last 24 hours.';
-        setNearby(text);
-        if (fresh && alertsOn.current) alertDevice(text);
-      } catch { if (live) setNearby('Nearby report feed unavailable.'); }
+        if (live && current === requestId) setNearby(summarizeReports(data));
+      } catch {
+        if (live && current === requestId) setNearby({ error: true });
+      }
     }
     const stop = track(fix => {
       const now = Date.now();
@@ -303,35 +332,56 @@ export default function Journey({ initial, destination, onExit }) {
   if (ended) return <Card className="space-y-3 text-ink"><h1>{ended}</h1><p>{notice}</p><Button onClick={onExit}>Back to routes</Button></Card>;
   return (
     <div className="space-y-4 text-sm text-ink">
-      <PageHeader title="Journey Guardian" description={destination.label}
-        actions={<Button variant="danger" onClick={() => finish('stop')}>End journey</Button>} />
+      <header className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="font-bold text-lg leading-tight">Journey Guardian</h1>
+          <p className="text-xs text-ink-secondary mt-1 break-words">{destination.label}</p>
+        </div>
+        <Button variant="danger" size="sm" className="min-h-11" onClick={() => finish('stop')}>End journey</Button>
+      </header>
       {prompt && <Card role="alert" className="space-y-3 border-risk-med">
         <strong>{prompt}</strong> <Button disabled={busy} onClick={checkIn}>I'm okay</Button> <Link to="/emergency">Emergency</Link>
       </Card>}
       <div className="grid lg:grid-cols-3 gap-4">
-        <Card className="space-y-3 lg:col-span-2">
+        <Card padding="p-3 sm:p-5" className="space-y-3 min-w-0 lg:col-span-2">
           <h2 role="status" className="font-bold text-lg">{cue}</h2>
           {reason && <p>{reason}</p>}
           <JourneyMap point={point} route={route} />
-          <p>{nearby}</p>
+          <section className="bg-canvas rounded-xl border border-line p-3 space-y-1.5" aria-label="Nearby reports" aria-live="polite">
+            <h3 className="flex items-center gap-2 font-bold">
+              <Radar size={17} className="text-accent" /> Nearby reports
+            </h3>
+            {nearby?.ids ? <>
+              <p className="text-sm">
+                {nearby.close && <><strong className={nearby.close.length ? 'text-risk-med' : ''}>{nearby.close.length}</strong> within 500 m · </>}
+                <strong>{nearby.ids.length}</strong> within 1 km
+              </p>
+              <p className="text-xs text-ink-secondary">Verified reports submitted in the past 24 hours. Updates every 30 seconds with GPS.</p>
+            </> : <p className="text-xs text-ink-secondary">{!point ? 'Waiting for accurate GPS.' :
+              nearby?.error ? 'Report feed unavailable. Retrying with GPS.' : 'Checking nearby reports…'}</p>}
+          </section>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" disabled={!voiceAvailable} aria-pressed={voice} onClick={() => {
               voiceOn.current = !voice; setVoice(!voice);
               if (voice) stopVoice();
               else announce(cue);
             }}>{voice ? 'Mute voice' : 'Enable voice'}</Button>
-            <Button variant="secondary" onClick={async () => {
-              const ok = await enableAlerts().catch(() => false);
+            <Button variant="secondary" aria-pressed={alerts} onClick={async () => {
+              const ok = !alerts && await enableAlerts().catch(() => false);
               alertsOn.current = ok; setAlerts(ok);
-              if (!ok) setNotice('Device alerts unavailable. In-app updates remain active.');
-            }}>{alerts ? 'Alerts enabled' : 'Enable device alerts'}</Button>
+              if (!alerts && !ok) setNotice('Device alerts unavailable. In-app updates remain active.');
+            }}>{alerts ? 'Disable device alerts' : 'Enable device alerts'}</Button>
           </div>
           <details><summary className="cursor-pointer">All driving steps</summary>
             <ol className="list-decimal pl-5">{currentSteps.map((s, i) => <li key={i}>{s.instruction}</li>)}</ol>
           </details>
         </Card>
-        <Card className="space-y-4">
+        <Card padding="p-3 sm:p-5" className="space-y-4 min-w-0">
           <h2 className="text-base font-bold">Trusted contact</h2>
+          <details>
+            <summary className="cursor-pointer font-semibold text-accent py-2">Manage contacts</summary>
+            <ContactList contacts={contacts} onChange={list => { setContacts(list); setRecipient(''); }} />
+          </details>
           <p>{native ? 'Android uses location during the journey, including in the background.' : 'Keep this page open and visible for GPS and alerts.'} Leaving this page ends tracking.</p>
           <label className="block">Check in every{' '}
             <select className="bg-canvas border border-line rounded p-1" disabled={busy || !!share} value={minutes} onChange={e => {
@@ -347,9 +397,17 @@ export default function Journey({ initial, destination, onExit }) {
             <input aria-label="Private viewer link" className="w-full bg-canvas p-2 rounded" readOnly value={url} onFocus={e => e.target.select()} />
             <Button variant="secondary" onClick={() => closeShare('stop')}>Stop sharing</Button>
             <div className="w-full space-y-2 border-t border-line pt-3">
-              <p className="text-xs text-ink-secondary">Choose your contact and review the message in your SMS app. Anyone with the link can view your location.</p>
+              {contacts?.length > 0 && <label className="block space-y-1">
+                <span className="text-xs font-semibold">SMS recipient</span>
+                <select className="w-full min-h-11 bg-canvas text-ink border border-line rounded-lg px-2"
+                  value={recipient} onChange={e => setRecipient(e.target.value)}>
+                  <option value="">Choose in SMS app</option>
+                  {contacts.map(c => <option key={c.phone} value={c.phone}>{c.name} · {c.phone}</option>)}
+                </select>
+              </label>}
+              <p className="text-xs text-ink-secondary">Review the number and message in your SMS app. Anyone with this link can view your location.</p>
               <a className="inline-flex items-center min-h-11 px-3 rounded-lg border border-line-strong text-ink font-semibold"
-                href={`sms:?body=${encodeURIComponent('Follow my CrimeSafe journey. Please keep this link private. ' + url)}`}>
+                href={journeySms(url, recipient)}>
                 Draft SMS
               </a>
             </div>

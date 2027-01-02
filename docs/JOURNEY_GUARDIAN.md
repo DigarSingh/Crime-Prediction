@@ -11,6 +11,12 @@
 
 ## What leaves the device
 
+**More → Trusted contacts** lets you save, edit, call and remove numbers. Android and the main web app store entries locally on the device. Anyone with access to the app can view them. The GitHub Pages build keeps contacts in memory until a reload or tab close. You can also open **Manage contacts** during a journey. After you confirm sharing, select an SMS recipient or leave the recipient blank. Review the number and message in the SMS app before sending. The contacts list is never sent to the CrimeSafe API.
+
+During guidance, the nearby report panel shows verified submissions from the last 24 hours within 500 metres and 1 kilometre. The larger area includes the smaller one. Enable device alerts to receive a local notice for new reports and when a previously seen report first enters the closer band. Duplicate GPS fixes do not repeat the same alert. These counts describe reporting activity. They cannot establish whether a route is safe.
+
+Drag the guidance map to pause centering. Tap **Recenter** to resume following GPS. Weak or stale GPS pauses the nearby report display.
+
 The API receives coordinates for route requests and checks for nearby reports every 30 seconds during guidance. Road services receive routing endpoints. Map providers receive viewport tile requests. The route copy button includes both endpoints in the URL.
 
 Location sharing is a separate action. A viewer link contains a random token after the URL fragment marker. Anyone with this link can view the latest shared position. The server stores token digests, the check-in schedule and one position rounded to four decimals. GPS uploads are limited to one per ten seconds. The link expires after two hours. Ending a journey clears its position and retains the finished status for five minutes. Closing a tab attempts cancellation. A lost connection can prevent that request.
@@ -55,6 +61,20 @@ The Android app can subscribe to the Firebase Cloud Messaging topic `crimesafe_p
 Open **More → Public alerts → Enable** to opt in. Android may request notification permission. The app waits for Firebase confirmation before showing a subscription. Choose **Disable** to unsubscribe. A pending change needs connectivity. Reopen the app to check its status. **Turn off** retries cancellation if a change remains unconfirmed.
 
 This topic is for general public announcements. Anyone using the app can subscribe. Keep private details, incident coordinates, journey links and check-in information out of broadcasts. The app handles messages in the foreground, and Android handles notification payloads in the background. Local journey reminders continue independently. This setup does not automatically forward reports or SOS events to the topic.
+
+### Test delivery with the Android app closed
+
+Use a dedicated test phone with the matching debug build, notification permission and no active trip. This test stops the running app, subscribes the device to a unique temporary topic, sends one labeled test message and checks the app's own notification tray. It removes the notification and unsubscribes in the cleanup step. It does not send to public subscribers. Use a Google Cloud login with FCM send access.
+
+From `frontend/android` on Windows, with one test device connected, run the following in PowerShell. Replace the serial with the value from `adb devices`.
+
+```powershell
+$serial = 'TEST_PHONE_SERIAL'
+.\gradlew.bat :app:assembleDebugAndroidTest
+adb -s $serial install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+.\test-push.ps1 -DeviceSerial $serial
+adb -s $serial uninstall in.crimesafe.journey.test
+```
 
 ## Browser checks
 

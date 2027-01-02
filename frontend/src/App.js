@@ -17,6 +17,7 @@ const CrimeAnalytics = lazy(() => import('./components/CrimeAnalytics'));
 const NCRBIntelligence = lazy(() => import('./components/NCRBIntelligence'));
 const AdminPanel = lazy(() => import('./components/AdminPanel'));
 const About = lazy(() => import('./components/About'));
+const TrustedContacts = lazy(() => import('./components/TrustedContacts'));
 
 function PageFallback() {
   return (
@@ -50,6 +51,7 @@ export default function App() {
                     <Route path="/journey" element={<JourneyViewer />} />
                     <Route path="/safe-route" element={<SafeCorridorPage />} />
                     <Route path="/emergency" element={<EmergencyResponse />} />
+                    <Route path="/contacts" element={<TrustedContacts />} />
                     <Route path="/analytics" element={<CrimeAnalytics />} />
                     <Route path="/ncrb" element={<NCRBIntelligence />} />
                     <Route path="/admin" element={import.meta.env.MODE === 'pages'

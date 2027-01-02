@@ -1,6 +1,6 @@
 import io
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 import pytest
@@ -73,6 +73,30 @@ def test_verified_insights_and_untruncated_admin_counts(auth_client):
     assert counts["total_reports"] == counts["weekly"][0] == 55
     assert counts["pending_reports"] == 54
     assert counts["verified"] == 1
+
+
+def test_nearby_alerts_use_distance_age_and_verification(client):
+    with db_session() as session:
+        ids = []
+        for offset, hours, verified, status in (
+            (0.001, 2, True, "VERIFIED"),
+            (0.007, 3, True, "VERIFIED"),
+            (0.010, 2, True, "VERIFIED"),
+            (0.001, 25, True, "VERIFIED"),
+            (0.001, 1, False, "VERIFIED"),
+            (0.001, 1, True, "PENDING"),
+        ):
+            report = IncidentReport(latitude=28.6315 + offset, longitude=77.2167, incident_type="sample",
+                                    created_at=datetime.now(timezone.utc) - timedelta(hours=hours),
+                                    verified=verified, status=status)
+            session.add(report)
+            session.flush()
+            ids.append(report.id)
+    response = client.post("/api/nearby-insights", json={"latitude": 28.6315, "longitude": 77.2167})
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.json["total"] == 3
+    assert set(response.json["recent"]) == set(ids[:2])
+    assert response.json["recent_500m"] == ids[:1]
 
 
 def test_road_steps_geometry_and_coverage(monkeypatch):
